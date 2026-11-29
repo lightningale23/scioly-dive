@@ -149,6 +149,10 @@ function play(){
  const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
  const arrival=reduced?0:3000;
  const readyAt=Date.now()+arrival;
+ // Phones only open the keyboard when an input is focused during the tap itself, so on touch screens the
+ // answer box appears and takes focus right away (this runs inside the Begin or Descend tap), and the
+ // countdown shows above it. The DIVE button stays off until the clock starts.
+ const touch=!matchMedia('(pointer:fine)').matches,early=Boolean(arrival&&touch);
  state=arrival?'descending':'play';
  deadline=readyAt+25000;
  const {event,prompt}=session[round];
@@ -158,14 +162,14 @@ function play(){
    <div class="promptStage"><article class="promptCard"><p class="event">EVENT ${round+1} OF 7 · ${event} ${typeBadge(event)}</p><h1>${question}</h1>
    ${wordRule?`<p class="wordRule">${wordRule}</p>`:''}<small>▼ rarer answers sink deeper ▼</small></article></div>
    <span class="srOnly timeWarning" aria-live="polite"></span>
-   <div class="arrivalNotice" role="status" ${arrival?'':'hidden'}></div>
-   <form class="answerDock" ${arrival?'hidden':''}><output class="guessFeedback" aria-live="polite"></output><span id="clock" role="timer" aria-label="Seconds remaining">25</span>
-     <div class="inputMeter"><input class="answer" maxlength="100" required aria-label="Your answer" placeholder="Type one answer…" autocomplete="off"><div id="fill"></div></div>
-     <button class="diveSubmit" type="submit">DIVE</button><button class="dockSkip" type="button" data-action="skip">Skip</button>
+   <div class="arrivalNotice" role="status" ${arrival&&!touch?'':'hidden'}></div>
+   <form class="answerDock" ${arrival&&!touch?'hidden':''}><output class="guessFeedback" aria-live="polite"></output><span id="clock" role="timer" aria-label="Seconds remaining">25</span>
+     <div class="inputMeter"><input class="answer" maxlength="100" required aria-label="Your answer" placeholder="Type one answer…" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" enterkeyhint="go"><div id="fill"></div></div>
+     <button class="diveSubmit" type="submit" ${early?'disabled':''}>DIVE</button><button class="dockSkip" type="button" data-action="skip">Skip</button>
    </form></section>`;
  app.querySelector('form').onsubmit=e=>{e.preventDefault(); const answer=e.currentTarget.querySelector('input').value.trim(); if(answer)submit(answer)};
  const clock=document.querySelector('#clock'),fill=document.querySelector('#fill');
- const screen=app.querySelector('.diveScreen'),notice=app.querySelector('.arrivalNotice');
+ const screen=app.querySelector('.diveScreen'),notice=early?app.querySelector('.guessFeedback'):app.querySelector('.arrivalNotice');
  function tick(){
    const now=Date.now();
    if(state==='descending'){
@@ -174,8 +178,9 @@ function play(){
        if(notice.dataset.seconds!==String(seconds)){notice.dataset.seconds=seconds;notice.innerHTML='Descending · the clock starts in <b>'+seconds+'</b>'}
        return;
      }
-     state='play';notice.hidden=true;app.querySelector('form').hidden=false;
-     if(matchMedia('(pointer:fine)').matches)app.querySelector('input').focus();
+     state='play';app.querySelector('form').hidden=false;
+     if(early){notice.textContent='';app.querySelector('.diveSubmit').disabled=false}
+     else{notice.hidden=true;app.querySelector('input').focus()}
      draw();
    }
    const left=Math.max(0,deadline-now);
@@ -189,7 +194,7 @@ function play(){
    if(!left && state!=='skipping')submit('');
  }
  timer=setInterval(tick,75);
- if(!arrival && matchMedia('(pointer:fine)').matches)app.querySelector('input').focus();
+ if(touch||!arrival)app.querySelector('input').focus({preventScroll:true});
  // The first round's surface-to-depth transition is painted every animation frame, eased, rather than
  // on the 75 ms clock tick, which made it stutter at about 13 frames a second.
  if(arrival&&round===0){
@@ -379,7 +384,9 @@ function results(result){
  // One square per round, colored by rarity tier, so a shared result shows how deep each catch was.
  // It matches the site's tier colors. Emoji has no gray square, so Plankton uses the light one.
  const tierSquares={0:'⬛',10:'⬜',15:'🟧',30:'🟦',60:'🟥',85:'🟪',100:'🟨'};
- const summary='ScioKrillion · '+dailyLabel.replace(' · ',' Dive · ')+'\n'+medalFor(points)[2]+' '+points+' pts · '+result.score.toLocaleString()+' m deep\n'+result.answers.map(a=>tierSquares[a.points/10]??'⬛').join('')+'\n'+siteRoot.href;
+ // A Daily is shared by its number, counting the first Daily (Nov 27, 2026) as #1.
+ const dailyNumber=result.mode==='Daily'&&result.date?Date.parse(result.date+'T00:00:00Z')/86400000-20783:0;
+ const summary=(dailyNumber>0?'ScioKrillion #'+dailyNumber+' 🦐':'ScioKrillion · '+dailyLabel.replace(' · ',' Dive · '))+'\n'+medalFor(points)[2]+' '+points+' pts · '+result.score.toLocaleString()+' m deep\n'+result.answers.map(a=>tierSquares[a.points/10]??'⬛').join('')+'\n'+siteRoot.href;
  const status=document.querySelector('#shareStatus');
  const copy=async()=>{try{await navigator.clipboard.writeText(summary);status.textContent='Result copied.'}catch{status.textContent=summary}};
  app.querySelector('[data-action=copy]').onclick=copy;
@@ -647,6 +654,22 @@ function draw(displayDepth=score,arrival=0,descentStart=null){
      if(Math.floor(t*10)%2)rect(x-7,y+1,2,7,'#c9d3dd');
    }
  }
+}
+// A phone keyboard shrinks only the visual viewport (iOS Safari, and Android Chrome by default), so the
+// dive screen would stay full height and the browser would scroll the HUD and prompt away to show the
+// answer box. While a keyboard is up, the screen is sized to the part above it (--visible) and kept
+// scrolled to the top, so the clock, the prompt and the answer box all stay in view.
+const viewport=window.visualViewport;
+if(viewport){
+ const fit=()=>{
+   const keyboard=document.documentElement.clientHeight-viewport.height>100&&viewport.scale<1.05&&document.activeElement?.matches?.('input');
+   document.documentElement.style.setProperty('--visible',viewport.height+'px');
+   document.body.classList.toggle('keyboard',Boolean(keyboard));
+   document.body.classList.toggle('tight',Boolean(keyboard)&&viewport.height<300);
+   if(keyboard&&document.querySelector('.diveScreen')&&(scrollY||viewport.offsetTop))scrollTo(0,0);
+ };
+ viewport.addEventListener('resize',fit);viewport.addEventListener('scroll',fit);
+ document.addEventListener('focusout',()=>setTimeout(fit,50));
 }
 // Coalesce resize bursts into one repaint per frame.
 let resizeQueued=false;

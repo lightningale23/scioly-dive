@@ -279,3 +279,16 @@ body:has(.diveScreen) #tools{display:block;margin-top:50px}body:has(.diveScreen)
 .bandMedal{font:10px/1 monospace;letter-spacing:.1em;text-transform:uppercase;font-style:normal;color:#7f93ab;white-space:nowrap}
 .bandMedal[data-medal=gold]{color:#ffd45a}.bandMedal[data-medal=silver]{color:#cfd9e4}.bandMedal[data-medal=bronze]{color:#e89455}
 @media(prefers-reduced-motion:reduce){.arrivalNotice b{animation:none}}
+/* While a phone keyboard is up (body.keyboard, set from visualViewport in game.js), the dive screen fits the
+   space above it: tighter spacing, the prompt scrolls if it has to, and the dock sits on the keyboard. */
+body.keyboard:has(.diveScreen){min-height:0;height:var(--visible,100svh);overflow:hidden}
+body.keyboard:has(.diveScreen) main{min-height:0;height:100%}
+body.keyboard .diveScreen{min-height:0;height:var(--visible,100svh);gap:8px;padding-top:10px;padding-bottom:8px}
+body.keyboard .promptStage{min-height:0;overflow:auto;padding:4px 0 6px;align-content:start;animation:none}
+body.keyboard .promptCard{padding:14px 16px}body.keyboard .promptCard small{margin-top:8px}
+body.keyboard .seaLife{display:none}
+body.tight .diveHud{display:none}body.tight .diveScreen{gap:4px;padding-top:6px;padding-bottom:6px}body.tight .promptStage{padding:0}
+body.tight .promptCard{padding:8px 14px}body.tight .promptCard .event{font-size:12px}body.tight .promptCard h1{font-size:21px;margin-top:4px}body.tight .promptCard small{display:none}
+.guessFeedback b{color:var(--cyan);margin-left:4px}
+body.keyboard #tools{display:none}
+.diveSubmit:disabled{opacity:.45;cursor:default}
