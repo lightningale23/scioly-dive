@@ -3,6 +3,7 @@ import {selection} from './selection.js';
 import {events,packs} from './client-catalog.js';
 import {dailyOnly,modeAllowed} from './features.js';
 import {dailyDay,dailyStart,playDay} from './daily-clock.js';
+import {drawDeepObjects,drawSkyObjects,drawKrill} from './scene-art.js';
 
 // Initialize Vercel Web Analytics
 inject();
@@ -501,25 +502,41 @@ dialog.addEventListener('close',()=>{
 dialog.addEventListener('change',e=>{if(e.target.dataset.pref){preferences[e.target.dataset.pref]=e.target.checked;updatePrefs()}});
 dialog.addEventListener('click',e=>{if(e.target===dialog)dialog.close()});
 
-// Sun and pixel clouds never move, so they are painted once per viewport size into an offscreen
-// layer instead of thousands of fillRect calls on every animation frame.
+// The sun and the pixel clouds are painted once per viewport size into offscreen layers instead of
+// thousands of fillRect calls on every animation frame. The cloud layer tiles horizontally (each
+// cloud is also painted one screen width to either side), so it can drift and wrap without a seam.
 let skyCache=null;
 function skyLayer(w,h){
- if(skyCache?.w===w&&skyCache?.h===h)return skyCache.canvas;
- const canvas=document.createElement('canvas');canvas.width=w;canvas.height=h;
- const g=canvas.getContext('2d');
- const rect=(x,y,a,b,color)=>{g.fillStyle=color;g.fillRect(Math.round(x),Math.round(y),Math.ceil(a),Math.ceil(b))};
+ if(skyCache?.w===w&&skyCache?.h===h)return skyCache;
+ const layer=()=>{const canvas=document.createElement('canvas');canvas.width=w;canvas.height=h;return [canvas,canvas.getContext('2d')]};
+ const [sun,s]=layer(),[clouds,c]=layer();
+ const rect=(g,x,y,a,b,color)=>{g.fillStyle=color;g.fillRect(Math.round(x),Math.round(y),Math.ceil(a),Math.ceil(b))};
  const pixel=w<=540?4:w<=768?7:10;
  const sunX=w*.84,sunY=w<=540?h*.426:w<=768?h*.26:0;
- for(let y=-7;y<=7;y++){const side=Math.floor(Math.sqrt(57-y*y));rect(sunX-side*pixel,sunY+y*pixel,(side*2+1)*pixel,pixel,'#f5db8f')}
+ for(let y=-7;y<=7;y++){const side=Math.floor(Math.sqrt(57-y*y));rect(s,sunX-side*pixel,sunY+y*pixel,(side*2+1)*pixel,pixel,'#f5db8f')}
  const cloud=['       ###          ','     #######        ','   ###########      ','  ##############    ',' #################  ','####################','  #######   ######  '];
-  const positions=w<=540?[[.11,.26],[.72,.28],[.10,.41],[.53,.415],[.37,.46],[-.12,.46],[.84,.46]]:w<=768?[[.11,-.03],[.71,-.02],[.10,.23],[.40,.33],[-.09,.32],[.84,.32]]:[[.10,-.013],[.53,-.04],[.37,.105],[-.09,.105],[.85,.105]];
- positions.forEach(([x,y],i)=>cloud.forEach((row,j)=>[...row].forEach((cell,k)=>{if(cell==='#')rect(w*x+k*pixel*(i%3===0?1.65:1.25),h*y+j*pixel,pixel*(i%3===0?1.65:1.25),pixel,j<4?'#f4f8f5':'#dde9e9')})));
- skyCache={w,h,canvas};
- return canvas;
+ const positions=w<=540?[[.11,.26],[.72,.28],[.10,.41],[.53,.415],[.37,.46],[-.12,.46],[.84,.46]]:w<=768?[[.11,-.03],[.71,-.02],[.10,.23],[.40,.33],[-.09,.32],[.84,.32]]:[[.10,-.013],[.53,-.04],[.37,.105],[-.09,.105],[.85,.105]];
+ for(const shift of [-w,0,w])positions.forEach(([x,y],i)=>cloud.forEach((row,j)=>[...row].forEach((cell,k)=>{if(cell==='#')rect(c,shift+w*x+k*pixel*(i%3===0?1.65:1.25),h*y+j*pixel,pixel*(i%3===0?1.65:1.25),pixel,j<4?'#f4f8f5':'#dde9e9')})));
+ skyCache={w,h,sun,clouds};
+ return skyCache;
 }
 
+// The scene keeps moving while the page sits idle: waves roll, clouds drift, the boat bobs and each
+// event's object animates. Whatever last called draw() set the scene; this loop repaints it with the
+// same arguments about 30 times a second. Reduced-motion users get one still frame instead.
+const stillScene=matchMedia('(prefers-reduced-motion: reduce)');
+let sceneArgs=[],drawnAt=0;
+const sceneTime=()=>stillScene.matches?12:performance.now()/1000;
+function ambient(now){
+ requestAnimationFrame(ambient);
+ if(stillScene.matches||document.hidden||now-drawnAt<32)return;
+ draw(...sceneArgs);
+}
+requestAnimationFrame(ambient);
+
 function draw(displayDepth=score,arrival=0,descentStart=null){
+ sceneArgs=[...arguments];drawnAt=performance.now();
+ const t=sceneTime();
  const canvas=document.querySelector('#scene');
  const w=innerWidth,h=innerHeight;
  if(canvas.width!==w)canvas.width=w;
@@ -537,14 +554,20 @@ function draw(displayDepth=score,arrival=0,descentStart=null){
  const gradient=(top,bottom,stops)=>{const grad=g.createLinearGradient(0,top,0,bottom);for(const [point,color] of stops)grad.addColorStop(point,color);return grad};
  if(surface){
    g.fillStyle=gradient(0,water,[[0,w>768?'#93b9cf':'#54a5ce'],[.55,'#9ecfe0'],[1,'#e7f1ef']]);g.fillRect(0,0,w,water+8);
-   g.drawImage(skyLayer(w,h),0,0);
-   const s=w<=540?2:w<=768?4:7,x=w*.25,y=water-16*s/2+5;
-   const boat=['          P         ','        ffP         ','      ffffP         ','       fffP         ','          P         ','          P         ','          P         ','       PPPPPPPP     ','        P b bP      ','        P b bP  PPPP',' PP     PPPPPPPPPPP ','PPPPPPPPPPPPPPPPPPP ',' PPPPPPPPPPPPPPPPP  '];
+   const sky=skyLayer(w,h),drift=t*7%w;
+   g.drawImage(sky.sun,0,0);g.drawImage(sky.clouds,drift,0);g.drawImage(sky.clouds,drift-w,0);
+   const s=w<=540?2:w<=768?4:7;
+   drawSkyObjects(g,w,water,t,s,water<h*.3);
+   const x=w*.25,y=water-16*s/2+5+Math.round(Math.sin(t*1.4)*s*.45);
+   const flag=Math.floor(t*2.2)%2?['          P         ','       fffP         ','      ffffP         ','        ffP         ']:['          P         ','        ffP         ','      ffffP         ','       fffP         '];
+   const boat=[...flag,'          P         ','          P         ','          P         ','       PPPPPPPP     ','        P b bP      ','        P b bP  PPPP',' PP     PPPPPPPPPPP ','PPPPPPPPPPPPPPPPPPP ',' PPPPPPPPPPPPPPPPP  '];
    boat.forEach((line,j)=>[...line].forEach((c,k)=>{if(c!==' ')rect(x+k*s,y+(j-6)*s,s,s,c==='P'?'#101e2a':c==='f'?'#ff5d8f':'#7dabb9')}));
    g.fillStyle=gradient(water-5,h,[[0,'#24577f'],[endless?.19:.08,'#12233d'],[endless?.34:.20,'#091423'],[1,'#09111c']]);
-   g.beginPath();g.moveTo(0,water);for(let a=0;a<=w+5;a+=5)g.lineTo(a,water+Math.sin(a/53)*2+Math.cos(a/93)*3);g.lineTo(w,h);g.lineTo(0,h);g.fill();
+   g.beginPath();g.moveTo(0,water);for(let a=0;a<=w+5;a+=5)g.lineTo(a,water+Math.sin(a/53+t*1.1)*2+Math.cos(a/93-t*.7)*3);g.lineTo(w,h);g.lineTo(0,h);g.fill();
    g.strokeStyle='#7d93b84d';g.beginPath();const ruler=w-Math.max(14,(w-1052)/2+6);g.moveTo(ruler,water);g.lineTo(ruler,h*.9);for(let y=water;y<h*.9;y+=20){g.moveTo(ruler-6,y);g.lineTo(ruler,y)}g.stroke();
    g.font='11px monospace';g.fillStyle='#7d93b8';g.fillText('0m',ruler-30,water+2);
+   // Sun glints flicker on the swell.
+   for(let i=0;i<9;i++){const flick=Math.sin(t*2.3+i*1.9);if(flick>.35){const gx=w*(.4+((i*.137)%.5)),gy=water+4+(i%3)*4;rect(gx,gy,(2+i%3)*s*.6,1,'#dff4ff'+(flick>.75?'90':'45'))}}
  }else{
    const diving=state!=='home';
    const depth=diving?displayDepth:0;
@@ -575,8 +598,16 @@ function draw(displayDepth=score,arrival=0,descentStart=null){
        g.font='11px monospace';g.fillStyle='#608495';
        g.fillText(depth>=4000?'ABYSSAL ZONE':depth>=1000?'MIDNIGHT ZONE':'TWILIGHT ZONE',Math.min(w*.08,54),h*.62);
      }
-     const zero=Math.floor(depth/100)*100;
      const step=Math.max(46,h*.12), marker=h*.42;
+     // Sunbeams fade out through the twilight zone; below it, bioluminescent sparks pulse.
+     if(depth<700){
+       g.save();g.globalAlpha=.05*(1-depth/700);g.fillStyle='#bfe8ff';
+       for(let i=0;i<4;i++){const x=w*(.15+i*.24)+Math.sin(t*.25+i*2)*w*.04;g.beginPath();g.moveTo(x,0);g.lineTo(x+w*.05,0);g.lineTo(x+w*.17,h);g.lineTo(x+w*.09,h);g.fill()}
+       g.restore();
+     }
+     if(depth>=1000)for(let i=0;i<14;i++){const glow=Math.sin(t*(.6+i%4*.2)+i*2.1);if(glow>.55)rect(((i*3301+57)%991)/991*w,((i*1871+(depth*step/100|0))%997)/997*h,2,2,i%3?'#6af0d4':'#9fb6ff')}
+     drawDeepObjects(g,w,h,depth,marker,step,t);
+     const zero=Math.floor(depth/100)*100;
      g.font='11px monospace';g.textAlign='right';
      for(let i=-5;i<7;i++){
        const value=zero+100*i,y=marker+(value-depth)*step/100;
@@ -599,9 +630,22 @@ function draw(displayDepth=score,arrival=0,descentStart=null){
    }
  }
  if(surface||state!=='home'){
-   for(let i=0;i<115;i++){const x=((i*2333+92)%997)/997*w,y=(surface?water:0)+((i*2657+59)%991)/991*(surface?h-water:h);rect(x,y,i%5===0?2:1,i%5===0?2:1,i%7===0?'#78bce852':'#468bb52b')}
-   if(surface){const x=w*.66,y=water+h*.11;rect(x,y,11,5,'#5d1938');rect(x+7,y+5,9,7,'#47152f');rect(x+6,y+12,8,4,'#421d38');rect(x,y+15,8,3,'#45142c')}
-   if(state!=='home'){const x=Math.max(26,w*.14),y=h*(.15+Math.min(displayDepth,7000)/9800);rect(x,y,28,9,preferences.color);rect(x+6,y-5,10,5,preferences.color);rect(x-5,y+2,5,5,preferences.color);rect(x+17,y+2,4,4,'#101d33')}
+   // Marine snow drifts slowly and streams upward past the sub as it sinks.
+   const top=surface?water:0,span=surface?h-water:h,rise=state!=='home'&&!surface?displayDepth*Math.max(46,h*.12)/100:0;
+   for(let i=0;i<115;i++){const x=((i*2333+92)%997)/997*w+Math.sin(t*.3+i)*4,y=top+((((i*2657+59)%991)/991*span-rise*(.4+i%3*.2)-t*(2+i%4))%span+span)%span;rect(x,y,i%5===0?2:1,i%5===0?2:1,i%7===0?'#78bce852':'#468bb52b')}
+   if(surface){
+     // Bubbles from the boat's hull, and a little krill swarm under the swell.
+     const s=w<=540?2:w<=768?4:7;
+     for(let i=0;i<5;i++){const phase=(t*.35+i/5)%1,bx=w*.25+s*(9+Math.sin(phase*10+i)*2);rect(bx,water+12+(1-phase)*h*.12,i%2?2:3,i%2?2:3,'#9fd3ea'+(phase<.2?'33':'66'))}
+     drawKrill(g,w*.18,water+h*.2,t,7,w<=540?40:70,w<=540?2:3);
+   }
+   if(surface){const x=w*.66,y=water+h*.11+Math.sin(t*.9)*4;rect(x,y,11,5,'#5d1938');rect(x+7,y+5,9,7,'#47152f');rect(x+6,y+12,8,4,'#421d38');rect(x,y+15,8,3,'#45142c')}
+   if(state!=='home'){
+     const x=Math.max(26,w*.14),y=h*(.15+Math.min(displayDepth,7000)/9800)+Math.sin(t*1.6)*2;
+     for(let i=0;i<4;i++){const phase=(t*.8+i/4)%1;rect(x-8-phase*10,y+3-phase*16+Math.sin(phase*8+i)*2,2,2,'#a9dcf0'+(phase<.5?'88':'40'))}
+     rect(x,y,28,9,preferences.color);rect(x+6,y-5,10,5,preferences.color);rect(x-5,y+2,5,5,preferences.color);rect(x+17,y+2,4,4,'#101d33');
+     if(Math.floor(t*10)%2)rect(x-7,y+1,2,7,'#c9d3dd');
+   }
  }
 }
 // Coalesce resize bursts into one repaint per frame.
