@@ -104,6 +104,8 @@ npm start
 - `npm run build` builds the server version into `dist/`.
 - `npm start` serves the server version locally at http://localhost:4173.
 
+**Always push finished work to `main`.** The owner wants every finished change pushed straight to `main` (as well as the session's branch) without asking first: commit, make sure `npm test` passes, push the branch, then `git push origin HEAD:main` (fetch and merge `origin/main` first if it has moved). Never push failing tests.
+
 Vercel deploys every push to `main`. Pushing to `main` also runs `.github/workflows/pages.yml`, which runs the tests and republishes the redirect page on GitHub Pages. The live site is https://scioly-dive.vercel.app/; https://lightningale23.github.io/scioly-dive/ (any path) forwards there.
 
 ## Gotchas
