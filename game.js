@@ -386,7 +386,7 @@ function results(result){
  const tierSquares={0:'⬛',10:'⬜',15:'🟧',30:'🟦',60:'🟥',85:'🟪',100:'🟨'};
  // A Daily is shared by its number, counting the first Daily (Nov 27, 2026) as #1.
  const dailyNumber=result.mode==='Daily'&&result.date?Date.parse(result.date+'T00:00:00Z')/86400000-20783:0;
- const summary=(dailyNumber>0?'ScioKrillion #'+dailyNumber+' 🦐':'ScioKrillion · '+dailyLabel.replace(' · ',' Dive · '))+'\n'+medalFor(points)[2]+' '+points+' pts · '+result.score.toLocaleString()+' m deep\n'+result.answers.map(a=>tierSquares[a.points/10]??'⬛').join('')+'\n'+siteRoot.href;
+ const summary='ScioKrillion '+(dailyNumber>0?'#'+dailyNumber+' 🦐 · ':'· ')+dailyLabel.replace(' · ',' Dive · ')+'\n'+medalFor(points)[2]+' '+points+' pts · '+result.score.toLocaleString()+' m deep\n'+result.answers.map(a=>tierSquares[a.points/10]??'⬛').join('')+'\n'+siteRoot.href;
  const status=document.querySelector('#shareStatus');
  const copy=async()=>{try{await navigator.clipboard.writeText(summary);status.textContent='Result copied.'}catch{status.textContent=summary}};
  app.querySelector('[data-action=copy]').onclick=copy;
