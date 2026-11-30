@@ -341,18 +341,27 @@ dialog .tile span{display:inline-block;animation:floaty 2s ease-in-out infinite}
 .sigil{animation:sigilSpin 5s linear infinite}
 @keyframes sigilSpin{to{transform:rotate(-360deg)}}
 
-/* Dive: the prompt card sinks into place over the whole 3 s arrival (game.js, arrival), swaying
-   like it is settling through water and landing with a thump as the clock starts. */
+/* Dive: the prompt card is readable from the first frame and settles into place over the whole 3 s
+   arrival (game.js, arrival): a short drop with a gentle sway that dies away, landing with a small
+   thump as the clock starts. With a phone keyboard up the stage scrolls and would clip a card above
+   it, so there the card only sways sideways. */
 .promptStage{animation:none}
 .diveScreen.playing .promptCard{position:relative;animation:cardDive 3s both,cardFloat 3.2s ease-in-out 3s infinite}
 @keyframes cardDive{
- 0%{transform:translateY(-75vh) rotate(-9deg) scale(.86);opacity:0;animation-timing-function:ease-out}
- 6%{opacity:1}
- 25%{transform:translateY(-36vh) rotate(5deg) scale(.92);animation-timing-function:ease-in-out}
- 47%{transform:translateY(-15vh) rotate(-4deg) scale(.96);animation-timing-function:ease-in-out}
- 67%{transform:translateY(-5.5vh) rotate(2.5deg) scale(.99);animation-timing-function:ease-in-out}
- 83%{transform:translateY(-1.6vh) rotate(-1.2deg);animation-timing-function:ease-in}
- 93%{transform:translateY(5px) rotate(0) scale(1.04,.96);animation-timing-function:ease-out}
+ 0%{transform:translateY(-56px) rotate(-2.5deg);animation-timing-function:ease-in-out}
+ 22%{transform:translateY(-32px) rotate(2deg);animation-timing-function:ease-in-out}
+ 45%{transform:translateY(-15px) rotate(-1.4deg);animation-timing-function:ease-in-out}
+ 66%{transform:translateY(-6px) rotate(.8deg);animation-timing-function:ease-in-out}
+ 84%{transform:translateY(-2px) rotate(-.3deg);animation-timing-function:ease-in}
+ 94%{transform:translateY(3px) scale(1.02,.98);animation-timing-function:ease-out}
+ 100%{transform:none}}
+body.keyboard .diveScreen.playing .promptCard{animation-name:cardSway,cardFloat}
+@keyframes cardSway{
+ 0%{transform:translateX(-14px) rotate(-1.5deg);animation-timing-function:ease-in-out}
+ 25%{transform:translateX(10px) rotate(1deg);animation-timing-function:ease-in-out}
+ 50%{transform:translateX(-6px) rotate(-.6deg);animation-timing-function:ease-in-out}
+ 72%{transform:translateX(3px) rotate(.3deg);animation-timing-function:ease-in-out}
+ 90%{transform:translateX(-1px);animation-timing-function:ease-out}
  100%{transform:none}}
 @keyframes cardFloat{0%,100%{transform:translateY(0) rotate(0)}50%{transform:translateY(-5px) rotate(.4deg)}}
 .diveScreen.playing .promptCard h1{animation:none}
@@ -415,7 +424,7 @@ dialog .tile span{display:inline-block;animation:floaty 2s ease-in-out infinite}
 
 body.calm .start,body.calm .hop,body.calm .chip,body.calm header button,body.calm .scan::after,body.calm dialog .tile span,body.calm .packs .card .art,body.calm .sigil,body.calm .arrivalNotice,body.calm .gauge,body.calm .roundTrack .current,body.calm .inputMeter .answer:focus,body.calm .diveSubmit,body.calm .descend,body.calm .catchDistance,body.calm .localScores b,body.calm .logCast i::after,body.calm .bearings .earned,body.calm .urgent .answerDock #clock{animation:none}
 body.calm .bubbleField,body.calm .fxLayer{display:none}
-body.calm .diveScreen.playing .promptCard{animation:cardDive 3s both}
+body.calm .diveScreen.playing .promptCard{animation:cardDive 3s both}body.calm.keyboard .diveScreen.playing .promptCard{animation-name:cardSway}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}.bubbleField,.fxLayer,.ascentGauge,.scan::after{display:none}}
 @media(max-width:540px){.report.diveResults{margin-top:78px}.ascentGauge{top:22px;padding:4px 10px}.ascentGauge b{font-size:20px}}
 .bubbleField .ion sub,.bubbleField .ion sup{font-size:12px;line-height:0}.bubbleField .ion sub{vertical-align:-3px}.bubbleField .ion sup{vertical-align:7px}
