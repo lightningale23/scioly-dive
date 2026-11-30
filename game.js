@@ -4,6 +4,8 @@ import {events,packs} from './client-catalog.js';
 import {dailyOnly,modeAllowed} from './features.js';
 import {dailyDay,dailyStart,playDay} from './daily-clock.js';
 import {drawDeepObjects,drawSkyObjects,drawKrill} from './scene-art.js';
+import {drawSwimmers,drawSchools,drawJellies,drawWhale,drawGulls,drawSplash,splashWave,drawBubble,drawUnderLight,drawStreaks,drawLeaper,drawVents} from './scene-fx.js';
+import {fxOn,setFx,burst,bubbles,floatText,flash,rain,shake,startAmbient} from './fx.js';
 
 // Initialize Vercel Web Analytics
 inject();
@@ -102,11 +104,20 @@ function home(){
    app.innerHTML=partyPreview();
  }else{
    const completed=!endless&&read('daily-'+day,null);
-   app.innerHTML='<section class="hero"><h1 class="wordmark">SCIOKRILLION</h1><h2>'+(endless?'THE ENDLESS DIVE':'THE DAILY DIVE')+'</h2>'+(endless?'':'<p class="diveDate">'+escapeText(diveDate(day).toUpperCase())+'</p>')+'<p>7 events · 25 seconds each · rarer answers sink deeper</p></section><section class="launch"><div class="disclosure">'+(endless?button('OPEN THE DIVE LOG ∞','log','logToggle'):'<details class="inlineHelp"><summary>HOW TO PLAY</summary><div class="helpCard"><p>'+help+'</p><ol class="helpSteps"><li>Read the event prompt.</li><li>Type one answer or skip the round.</li><li>Review examples and continue your descent.</li></ol></div></details>')+'<span class="depthLabel">0m · SURFACE ZONE</span></div><div class="launchNote">Sperm whales hunt giant squid in deep water below the surface zone.</div>'+(!endless&&!dailyOnly?'<a class="partyLink" href="'+sitePath('/party')+'"><span role="img" aria-label="Pufferfish">🐡</span> PUFFER PARTY <small>PREVIEW</small></a>':'')+button(completed?'VIEW TODAY’S RESULTS':'▼ BEGIN DESCENT ▼',completed?'today-results':'start','action start')+(completed?countdown():'')+'<div class="foot"><span>'+(endless?'ENDLESS PRACTICE':'2027 RULES · DIVISION C · GRADES 9\u201312')+'</span>'+(dailyOnly?'':'<ul class="links" aria-label="Practice modes"><li>'+chip('/archive','ARCHIVE ⟲')+'</li>'+(endless?'<li>'+chip('/','TODAY’S DIVE')+'</li>':'<li>'+chip('/packs','THEMED PACKS')+'</li><li>'+chip('/unlimited/classic','UNLIMITED ∞')+'</li>')+'</ul>')+'</div></section>';
-
+   app.innerHTML='<section class="hero"><h1 class="wordmark wavy" aria-label="SCIOKRILLION">'+[...'SCIOKRILLION'].map((letter,i)=>'<span aria-hidden="true" style="--i:'+i+'">'+letter+'</span>').join('')+'</h1><h2>'+(endless?'THE ENDLESS DIVE':'THE DAILY DIVE')+'</h2>'+(endless?'':'<p class="diveDate">'+escapeText(diveDate(day).toUpperCase())+'</p>')+'<p>7 events · 25 seconds each · rarer answers sink deeper</p></section><section class="launch"><div class="disclosure">'+(endless?button('OPEN THE DIVE LOG ∞','log','logToggle'):'<details class="inlineHelp"><summary>HOW TO PLAY</summary><div class="helpCard"><p>'+help+'</p><ol class="helpSteps"><li>Read the event prompt.</li><li>Type one answer or skip the round.</li><li>Review examples and continue your descent.</li></ol></div></details>')+'<span class="depthLabel">0m · SURFACE ZONE</span></div><div class="launchNote">'+oceanFacts[0]+'</div>'+(!endless&&!dailyOnly?'<a class="partyLink" href="'+sitePath('/party')+'"><span role="img" aria-label="Pufferfish">🐡</span> PUFFER PARTY <small>PREVIEW</small></a>':'')+button(completed?'VIEW TODAY’S RESULTS':'<span class="hop">▼</span> BEGIN DESCENT <span class="hop">▼</span>',completed?'today-results':'start','action start')+(completed?countdown():'')+'<div class="foot"><span>'+(endless?'ENDLESS PRACTICE':'2027 RULES · DIVISION C · GRADES 9\u201312')+'</span>'+(dailyOnly?'':'<ul class="links" aria-label="Practice modes"><li>'+chip('/archive','ARCHIVE ⟲')+'</li>'+(endless?'<li>'+chip('/','TODAY’S DIVE')+'</li>':'<li>'+chip('/packs','THEMED PACKS')+'</li><li>'+chip('/unlimited/classic','UNLIMITED ∞')+'</li>')+'</ul>')+'</div></section>';
+   // The note under the waterline cycles through ocean facts.
+   const note=app.querySelector('.launchNote');let fact=0;
+   clearInterval(factTimer);
+   factTimer=setInterval(()=>{
+     if(!note.isConnected){clearInterval(factTimer);return}
+     note.classList.add('swap');
+     setTimeout(()=>{fact=(fact+1)%oceanFacts.length;note.textContent=oceanFacts[fact];note.classList.remove('swap')},280);
+   },4800);
  }
  draw();
 }
+let factTimer;
+const oceanFacts=['Sperm whales hunt giant squid in deep water below the surface zone.','Krill glow: rows of light organs let them flash blue-green in the dark.','Sunlight fades out by about 200 m. Below 1,000 m lies the midnight zone.','Water pressure climbs about one atmosphere for every 10 m you sink.','Red light is absorbed first, so red deep-sea animals look black down there.','Challenger Deep, in the Mariana Trench, is nearly 11,000 m down.','An anglerfish’s lure is a fin spine tipped with glowing bacteria.','Octopuses have three hearts and blue, copper-based blood.'];
 
 function begin(diveSeed,kind,first){
  if(!modeAllowed(kind))return;
@@ -158,7 +169,7 @@ function play(){
  const {event,prompt}=session[round];
  const [question,wordRule]=prompt.split('\n');
  app.innerHTML=`<section class="diveScreen playing">${diveHud()}
-   <div class="seaLife" aria-hidden="true"><i></i><i></i><i></i></div>
+   <div class="seaLife" aria-hidden="true">${"<i></i>".repeat(10)}</div>
    <div class="promptStage"><article class="promptCard"><p class="event">EVENT ${round+1} OF 7 · ${event} ${typeBadge(event)}</p><h1>${question}</h1>
    ${wordRule?`<p class="wordRule">${wordRule}</p>`:''}<small>▼ rarer answers sink deeper ▼</small></article></div>
    <span class="srOnly timeWarning" aria-live="polite"></span>
@@ -188,26 +199,35 @@ function play(){
      screen.classList.add('urgent');
      screen.querySelector('.timeWarning').textContent='Five seconds left';
    }
-   clock.textContent=Math.ceil(left/1000);
+   const seconds=String(Math.ceil(left/1000));
+   if(clock.textContent!==seconds){clock.textContent=seconds;if(state==='play'){clock.classList.remove('pop');void clock.offsetWidth;clock.classList.add('pop')}}
    clock.style.setProperty('--remaining',left/250+'%');
    fill.style.width=left/250+'%';
    if(!left && state!=='skipping')submit('');
  }
  timer=setInterval(tick,75);
  if(touch||!arrival)app.querySelector('input').focus({preventScroll:true});
- // The first round's surface-to-depth transition is painted every animation frame, eased, rather than
- // on the 75 ms clock tick, which made it stutter at about 13 frames a second.
- if(arrival&&round===0){
-   const began=performance.now(),thisDive=dive;
-   const frame=now=>{
-     if(state!=='descending'||dive!==thisDive||round!==0)return;
-     const t=Math.min(1,(now-began)/Math.min(arrival,2200)),eased=t<.5?4*t*t*t:1-(-2*t+2)**3/2;
-     draw(score,1-eased);
-     if(t<1)requestAnimationFrame(frame);
-   };
-   draw(score,1);
-   requestAnimationFrame(frame);
- }else draw();
+ // The first round plunges from the boat and later rounds swim down; both run the 3 s arrival and
+ // are painted from motion's clock by the ambient loop at full frame rate (see draw()).
+ if(arrival){
+   const start=performance.now();
+   if(round===0)motion.diveAt=start;
+   else{motion.drift+=DRIFT;motion.transitAt=start}
+   motion.fastUntil=start+arrival+200;
+   // Bubbles stream off the prompt card while it sinks into place.
+   const card=app.querySelector('.promptCard'),thisDive=dive,thisRound=round;
+   const trail=setInterval(()=>{
+     if(state!=='descending'||dive!==thisDive||round!==thisRound||!card.isConnected){clearInterval(trail);return}
+     const box=card.getBoundingClientRect();
+     bubbles(box.left+Math.random()*box.width,box.top+4,2,4);
+   },140);
+ }
+ const input=app.querySelector('input');
+ input.addEventListener('input',()=>{
+   const box=input.getBoundingClientRect();
+   bubbles(box.left+Math.min(box.width-12,14+input.value.length*9),box.top+box.height/2,2,3);
+ });
+ draw();
  tick();
 }
 async function submit(answer){
@@ -291,11 +311,30 @@ async function submit(answer){
    const depth=Math.round(previous+meters*eased);
    app.querySelector('.gauge b').textContent=depth.toLocaleString()+' m';
    const showLines=elapsed<DROP+SINK+HOLD;
-   draw(depth,0,showLines?previous:null);
+   draw(depth,showLines?previous:null);
    if(showLines)requestAnimationFrame(descendFrame);
  }
- if(meters&&!matchMedia('(prefers-reduced-motion: reduce)').matches)requestAnimationFrame(descendFrame);
+ if(meters&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
+   motion.fastUntil=performance.now()+DROP+SINK+HOLD;
+   app.querySelector('.gauge').classList.add('rolling');
+   requestAnimationFrame(descendFrame);
+ }
  else draw();
+ // The catch lands: confetti in the tier's colors, more and wilder the rarer it is.
+ const pts=verdict.points;
+ setTimeout(()=>{
+   if(state!=='reveal'||dive!==activeDive||round!==completedRound)return;
+   app.querySelector('.gauge')?.classList.remove('rolling');
+   const mark=app.querySelector('.catchMark')?.getBoundingClientRect();
+   if(!mark)return;
+   const x=mark.left+mark.width/2,y=mark.top+mark.height/2,color=tierColors[pts]||tierColors[0];
+   if(!meters){bubbles(x,y,8,24);return}
+   burst(x,y,{colors:[color,'#ffffff',color,'#ff5d8f','#4de3ff'],count:{10:16,15:20,30:28,60:44,85:70,100:130}[pts],power:pts>=85?1.6:pts>=60?1.25:1,emoji:pts>=60?['🫧','✨',pts===100?'🦐':'🐙']:null});
+   floatText('+'+pts,x,y-20,color);
+   if(pts>=60)shake(pts===100?4:pts===85?2:1);
+   if(pts===100){flash('#ffe588');rain(['🦐','✨','🦐','⭐','🫧'],46)}
+   else if(pts===85)flash('#c1a2ff');
+ },meters?DROP+SINK:150);
 }
 function renderCatch(rounds){
  const list=app.querySelector('#catches');
@@ -361,7 +400,7 @@ function results(result){
  const bands=[[0,150,'Plankton','Still in the sunlit shallows.'],[151,250,'Schooler','Cruising with the school.'],[251,350,'Rare','Into the twilight zone.'],[351,449,'Deep Cut','Down in the midnight zone.'],[450,700,'One in a Krillion','Scraping the abyssal floor.']];
  const marks=result.answers.map((entry,i)=>{
    const pts=entry.points/10;
-   return `<div class="logCast" title="${escapeText(entry.event)} · ${pts} points" style="--drop:${pts}%;--ink:${tierColors[pts]||tierColors[0]}"><i></i><small>${i+1}</small><span class="srOnly">Prompt ${i+1}: ${pts} points</span></div>`;
+   return `<div class="logCast" title="${escapeText(entry.event)} · ${pts} points" style="--drop:${pts}%;--ink:${tierColors[pts]||tierColors[0]};--n:${i}"><i></i><small>${i+1}</small><span class="srOnly">Prompt ${i+1}: ${pts} points</span></div>`;
  }).join('');
  const savedScores=read('log',[]).map(entry=>entry.score/10);
  const bins=Array.from({length:14},()=>0);
@@ -371,7 +410,7 @@ function results(result){
    <div class="scoreLine"><h1>${points} <small>−${result.score.toLocaleString()} m</small></h1><div class="medal" data-medal="${medalFor(points)[0]}" role="img" aria-label="${medalFor(points)[1]}"><i aria-hidden="true"></i><span>${medalFor(points)[1].toUpperCase()}</span></div></div>
    <p>${result.answers.filter(a=>a.points).length} of 7 scored${result.streak?' · '+result.streak+'-day streak':''}</p>
    <div class="localScores" role="img" aria-label="Your last ${savedScores.length} scores on this device. This dive scored ${points} out of 700.">
-     ${bins.map(count=>`<i style="height:${count/peak*85}%"></i>`).join('')}
+     ${bins.map((count,i)=>`<i style="height:${count/peak*85}%;--n:${i}"></i>`).join('')}
      <b style="left:${points/7}%"></b></div><div class="axisLabels"><span>0</span>YOUR RECENT DIVES<span>700 PTS</span></div>
    <p id="percentile" role="status">${result.global&&result.count>1?'Deeper than '+result.percentile+'% of today’s divers.':''}</p>
    <h2>DIVE LOG <small>DEEPER = RARER</small></h2><div class="logChart"><div class="chartTicks" aria-hidden="true"><span>0</span><span>25</span><span>50</span><span>75</span><span>100</span></div>${marks}</div>
@@ -379,8 +418,24 @@ function results(result){
    <div class="row reportActions">${button('COPY RESULT','copy','diveSubmit')}${button('SHARE…','share')}</div>
    <p id="shareStatus" role="status"></p>${result.mode==='Daily'?countdown():''}
    <section class="catchBook"><h2>THE CATCH <small>Tap a prompt for every answer</small></h2><div id="catches"></div></section>
-   <div class="row reportActions">${dailyOnly?'':chip('/unlimited/classic','KEEP DIVING →')+chip('/archive','ARCHIVE ⟲')}${chip('/','DAILY DIVE')}</div></section>`;
+   <div class="row reportActions">${dailyOnly?'':chip('/unlimited/classic','KEEP DIVING →')+chip('/archive','ARCHIVE ⟲')}${chip('/','DAILY DIVE')}</div></section>
+   <div class="ascentGauge" aria-hidden="true"></div>`;
  renderCatch(result.answers);
+ // The sub climbs back up behind the report and breaks the surface near the boat (see draw()).
+ startAscent(result.score);
+ if(fxOn()){
+   // The score counts up, then the medal throws confetti.
+   const number=app.querySelector('.scoreLine h1').firstChild,began=performance.now();
+   const count=now=>{const k=Math.min(1,(now-began)/1400);number.nodeValue=Math.round(points*(1-(1-k)**3))+' ';if(k<1&&number.isConnected)requestAnimationFrame(count)};
+   requestAnimationFrame(count);
+   setTimeout(()=>{
+     const medal=app.querySelector('.medal i')?.getBoundingClientRect();
+     if(!medal||state!=='results')return;
+     const metal=medalFor(points)[0];
+     burst(medal.left+medal.width/2,medal.top+medal.height/2,{count:metal==='gold'?120:metal==='silver'?80:50,power:metal==='gold'?1.7:1.2,colors:metal==='gold'?['#ffe27a','#ffd45a','#fff6c8','#ff5d8f','#4de3ff']:undefined,emoji:['🎉','⭐','🦐']});
+     if(metal==='gold'){flash('#ffe27a');rain(['🥇','🦐','✨','🎉'],40)}
+   },1500);
+ }
  // One square per round, colored by rarity tier, so a shared result shows how deep each catch was.
  // It matches the site's tier colors. Emoji has no gray square, so Plankton uses the light one.
  const tierSquares={0:'⬛',10:'⬜',15:'🟧',30:'🟦',60:'🟥',85:'🟪',100:'🟨'};
@@ -408,7 +463,7 @@ function panel(name){
  dialog.dataset.view=name;
  let content='';
  if(name==='menu')content='<div class="eyebrow">DIVE IN ─────────────</div><nav class="grid" aria-label="Main menu">'+menu.map(([icon,label,target])=>target.startsWith('/')?'<a class="tile '+(route===target?'active':'')+'" href="'+sitePath(target)+'"><span>'+icon+'</span>'+label+'</a>':'<button class="tile" data-panel="'+target+'"><span>'+icon+'</span>'+label+'</button>').join('')+'</nav>';
- if(name==='settings')content='<div class="options"><label><input type="checkbox" data-pref="sound" '+(preferences.sound?'checked':'')+'> Sound effects</label><label><input type="checkbox" data-pref="scan" '+(preferences.scan?'checked':'')+'> Scanlines</label></div>';
+ if(name==='settings')content='<div class="options"><label><input type="checkbox" data-pref="sound" '+(preferences.sound?'checked':'')+'> Sound effects</label><label><input type="checkbox" data-pref="scan" '+(preferences.scan?'checked':'')+'> Scanlines</label><label><input type="checkbox" data-pref="fx" '+(preferences.fx!==false?'checked':'')+'> Party effects</label></div>';
  if(name==='wardrobe')content='<p>Choose a color for your research vessel.</p><div class="grid">'+[['#4de3ff','Cyan'],['#ff5d8f','Pink'],['#ffe08a','Gold'],['#bfa7ff','Violet']].map(([color,label])=>'<button class="tile '+(preferences.color===color?'active':'')+'" data-color="'+color+'"><span style="color:'+color+'">◆</span>'+label+'</button>').join('')+'</div>';
  if(name==='help')content='<p>'+help+'</p><ol class="helpSteps"><li>Read the event prompt.</li><li>Type one answer or skip the round.</li><li>Review examples and continue your descent.</li></ol>';
  if(name==='party-help')content='<p>Name an answer from the prompt, then pass the puffer to the next diver. Multiplayer is coming in a future update.</p>';
@@ -454,11 +509,6 @@ async function finish(){
  }
  const logEntry={...saved,answers:saved.answers.map(({bank,...entry})=>entry)};
  save('log',[logEntry,...read('log',[])].slice(0,25));
- if(!matchMedia('(prefers-reduced-motion: reduce)').matches){
-   state='surfacing';
-   app.innerHTML='<div class="surfaceNotice" role="status">Surfacing with your results…</div>';
-   await new Promise(resolve=>setTimeout(resolve,650));
- }
  results(result);
  if(!receipts.every(Boolean))return;
  try{
@@ -476,6 +526,7 @@ function updatePrefs(){
  document.querySelector('.scan').hidden=!preferences.scan;
  document.querySelector('#sound').textContent=preferences.sound?'◀))':'◀×';
  document.querySelector('#sound').setAttribute('aria-pressed',preferences.sound);
+ setFx(preferences.fx!==false);
  draw();
 }
 document.addEventListener('click',e=>{
@@ -530,57 +581,148 @@ function skyLayer(w,h){
 
 // The scene keeps moving while the page sits idle: waves roll, clouds drift, the boat bobs and each
 // event's object animates. Whatever last called draw() set the scene; this loop repaints it with the
-// same arguments about 30 times a second. Reduced-motion users get one still frame instead.
+// same arguments about 30 times a second, and every frame while a dive, descent or ascent is running
+// (motion.fastUntil). Reduced-motion users get one still frame instead, with every move finished.
 const stillScene=matchMedia('(prefers-reduced-motion: reduce)');
 let sceneArgs=[],drawnAt=0;
 const sceneTime=()=>stillScene.matches?12:performance.now()/1000;
 function ambient(now){
  requestAnimationFrame(ambient);
- if(stillScene.matches||document.hidden||now-drawnAt<32)return;
+ if(stillScene.matches||document.hidden||now-drawnAt<(now<motion.fastUntil?10:32))return;
  draw(...sceneArgs);
 }
 requestAnimationFrame(ambient);
 
-function draw(displayDepth=score,arrival=0,descentStart=null){
+// The canvas's big moves are timelines read from the clock, so the ambient loop can paint them:
+// diveAt, the first round's plunge from the boat (3 s, the arrival countdown); transitAt, the swim
+// down between later rounds (3 s); ascent, the climb back to the surface behind the results.
+// drift accumulates the marine snow's travel so each swim down keeps it streaming without a jump.
+const motion={diveAt:0,transitAt:-1e9,drift:0,ascent:null,fastUntil:0};
+const DRIFT=320;
+const clamp01=v=>Math.min(1,Math.max(0,v));
+const easeInOut=v=>v<.5?4*v*v*v:1-(-2*v+2)**3/2;
+const easeOut=v=>1-(1-v)**3;
+const easeIn=v=>v*v*v;
+const lerp=(a,b,k)=>a+(b-a)*k;
+function startAscent(from){
+ const rise=2.6+Math.min(6,from/1200);
+ motion.ascent={at:performance.now(),from,rise,splashed:false,gauge:app.querySelector('.ascentGauge'),shown:null};
+ motion.fastUntil=performance.now()+(rise+3)*1000;
+}
+// The sub breaks the surface off the boat's bow, left of the report: a splash of confetti, and the depth readout says so.
+function surfaced(x,y){
+ burst(x,y,{count:70,power:1.3,emoji:['💦','🫧','☀️']});
+ shake(1);
+}
+
+function draw(displayDepth=score,descentStart=null){
  sceneArgs=[...arguments];drawnAt=performance.now();
- const t=sceneTime();
+ const t=sceneTime(),now=stillScene.matches?Infinity:performance.now();
  const canvas=document.querySelector('#scene');
  const w=innerWidth,h=innerHeight;
  if(canvas.width!==w)canvas.width=w;
  if(canvas.height!==h)canvas.height=h;
  const g=canvas.getContext('2d');
  const homeSurface=document.body.classList.contains('surface');
- const atBoat=state!=='home' && state!=='results' && displayDepth<80;
- if(state==='results'){
-   g.fillStyle='#060b16';g.fillRect(0,0,w,h);
-   return;
- }
- const surface=homeSurface||atBoat||arrival>0;
- const water=h*(w<=540?.576:w<=768?.553:.545)*(homeSurface?1:Math.max(0,1-displayDepth/80)*.36+arrival*.64);
+ const level=h*(w<=540?.576:w<=768?.553:.545),s=w<=540?2:w<=768?4:7,boatX=w*.25;
  const rect=(x,y,a,b,color)=>{g.fillStyle=color;g.fillRect(Math.round(x),Math.round(y),Math.ceil(a),Math.ceil(b))};
  const gradient=(top,bottom,stops)=>{const grad=g.createLinearGradient(0,top,0,bottom);for(const [point,color] of stops)grad.addColorStop(point,color);return grad};
+ // Timelines: p is the plunge (0 on the boat, 1 settled below), transit the swim down between rounds,
+ // breach the last part of the ascent, when the camera lifts out and the sub pops up near the boat.
+ const plunging=state==='descending'&&round===0;
+ const p=plunging?clamp01((now-motion.diveAt)/3000):1;
+ const transit=state==='descending'&&round>0?clamp01((now-motion.transitAt)/3000):1;
+ let camLift=plunging?1-easeInOut(clamp01((p-.18)/.7)):0,breach=null,rising=0;
+ if(state==='results'&&motion.ascent){
+   const A=motion.ascent,e=(now-A.at)/1000;
+   if(e<A.rise){displayDepth=A.from*(1-easeInOut(e/A.rise));rising=Math.sin(Math.PI*clamp01(e/A.rise))}
+   else{displayDepth=0;breach=clamp01((e-A.rise)/2.6);camLift=easeInOut(clamp01(breach/.5))}
+   const shown=breach>=.62?'up':Math.round(displayDepth);
+   if(A.gauge&&A.shown!==shown){
+     A.shown=shown;
+     A.gauge.classList.toggle('done',shown==='up');
+     A.gauge.innerHTML=shown==='up'?'<small>SURFACED</small><b>☀ 0 m</b>':'<small>ASCENDING ▲</small><b>'+shown.toLocaleString()+' m</b>';
+   }
+ }
+ const inDive=state!=='home';
+ const atBoat=inDive&&displayDepth<80;
+ const surface=homeSurface||atBoat||camLift>0;
+ let water=homeSurface?level:level*(Math.max(0,1-displayDepth/80)*.36+camLift*.64);
+ if(plunging)water+=Math.sin(t*2.3)*5*Math.sin(Math.PI*clamp01((p-.18)/.7));
+ const bob=Math.round(Math.sin(t*1.4)*s*.45);
+ // Where the sub rests: below the hull line at the surface, lower on the screen the deeper it is.
+ const restX=Math.max(26,w*.14),restY=Math.max(h*(.15+Math.min(displayDepth,7000)/9800),water+h*.14);
+ let sub=inDive?{x:restX,y:restY,tilt:0}:null;
+ const splashes=[];
+ // The plunge: hoisted off the stern, dropped, a splash, then a sink and glide to its station while
+ // the camera follows it under. Positions below the waterline are kept relative to it (wy).
+ const hitX=boatX+22*s,deckWy=-5*s+5-9;
+ const plungePose=q=>{
+   if(q<.1){const k=easeInOut(q/.1);return {x:lerp(boatX+15*s,hitX-14,k),wy:deckWy-Math.sin(Math.PI*k)*16,tilt:0}}
+   if(q<.2){const k=(q-.1)/.1;return {x:hitX-14,wy:lerp(deckWy,-4,k*k),tilt:k*.55}}
+   const k=(q-.2)/.8;
+   return {x:lerp(hitX-14,restX,easeInOut(k)),wy:lerp(-4,h*.14,easeOut(k)),tilt:.55*(1-easeOut(Math.min(1,k*1.6)))};
+ };
+ if(plunging&&p<1){
+   const pose=plungePose(p);sub={x:pose.x,y:water+pose.wy+(p<.2?bob:0),tilt:pose.tilt};
+   if(p>=.2)splashes.push({x:hitX,age:(p-.2)*3,size:1.1});
+ }
+ if(breach!==null){
+   const b=breach,x=restX+w*.03*easeInOut(clamp01(b/.45));
+   let wy,tilt;
+   if(b<.45){wy=lerp(h*.14,-2,easeIn(b/.45));tilt=-.45*Math.min(1,b*6)}
+   else if(b<.62){const k=(b-.45)/.17;wy=-2-Math.sin(Math.PI*k)*(26+s*5);tilt=lerp(-.5,.35,k)}
+   else{const k=b-.62;wy=-5+12*Math.exp(-k*9)*Math.sin(k*30)+(b>=1?Math.sin(t*1.3)*2:0);tilt=Math.sin(t*1.1)*.06+.35*Math.exp(-k*10)}
+   sub={x,y:water+wy,tilt};
+   if(b>=.45)splashes.push({x:x+14,age:(b-.45)*2.6,size:.55});
+   if(b>=.62){
+     splashes.push({x:x+14,age:(b-.62)*2.6,size:1.25});
+     if(!motion.ascent.splashed){motion.ascent.splashed=true;if(!stillScene.matches)surfaced(x+14,water)}
+   }
+ }else if(rising&&sub)sub.tilt=-.3*rising;
+ if(inDive&&sub&&transit<1){const k=Math.sin(Math.PI*transit);sub.y+=k*h*.05;sub.tilt=.32*k}
+ const swell=surface&&splashes.length;
  if(surface){
    g.fillStyle=gradient(0,water,[[0,w>768?'#93b9cf':'#54a5ce'],[.55,'#9ecfe0'],[1,'#e7f1ef']]);g.fillRect(0,0,w,water+8);
    const sky=skyLayer(w,h),drift=t*7%w;
    g.drawImage(sky.sun,0,0);g.drawImage(sky.clouds,drift,0);g.drawImage(sky.clouds,drift-w,0);
-   const s=w<=540?2:w<=768?4:7;
    drawSkyObjects(g,w,water,t,s,water<h*.3);
-   const x=w*.25,y=water-16*s/2+5+Math.round(Math.sin(t*1.4)*s*.45);
+   if(water>h*.3)drawGulls(g,w,water,t,Math.max(2,Math.round(s*.45)));
+   const rock=splashes.reduce((sum,{age,size})=>sum+(age<2?Math.exp(-age*2)*Math.sin(age*9)*size:0),0);
+   const x=boatX,y=water-16*s/2+5+bob+rock*s*.6;
    const flag=Math.floor(t*2.2)%2?['          P         ','       fffP         ','      ffffP         ','        ffP         ']:['          P         ','        ffP         ','      ffffP         ','       fffP         '];
    const boat=[...flag,'          P         ','          P         ','          P         ','       PPPPPPPP     ','        P b bP      ','        P b bP  PPPP',' PP     PPPPPPPPPPP ','PPPPPPPPPPPPPPPPPPP ',' PPPPPPPPPPPPPPPPP  '];
    boat.forEach((line,j)=>[...line].forEach((c,k)=>{if(c!==' ')rect(x+k*s,y+(j-6)*s,s,s,c==='P'?'#101e2a':c==='f'?'#ff5d8f':'#7dabb9')}));
+   // A crane arm swings the sub out over the stern at the start of the plunge.
+   if(plunging&&p<.2){g.strokeStyle='#101e2a';g.lineWidth=Math.max(2,s*.5);g.beginPath();g.moveTo(x+17*s,y+3*s);g.lineTo(sub.x+14,y-4*s);g.lineTo(sub.x+14,sub.y-5);g.stroke()}
    g.fillStyle=gradient(water-5,h,[[0,'#24577f'],[endless?.19:.08,'#12233d'],[endless?.34:.20,'#091423'],[1,'#09111c']]);
-   g.beginPath();g.moveTo(0,water);for(let a=0;a<=w+5;a+=5)g.lineTo(a,water+Math.sin(a/53+t*1.1)*2+Math.cos(a/93-t*.7)*3);g.lineTo(w,h);g.lineTo(0,h);g.fill();
+   g.beginPath();g.moveTo(0,water);for(let a=0;a<=w+5;a+=5)g.lineTo(a,water+Math.sin(a/53+t*1.1)*2+Math.cos(a/93-t*.7)*3-(swell?splashWave(a,splashes):0));g.lineTo(w,h);g.lineTo(0,h);g.fill();
+   // Below the boat in a dive, the water takes the sunlit shallows' colors (the same as the underwater
+   // view at depth), blended in as the camera goes under so neither switch jumps.
+   const under=homeSurface?0:1-camLift;
+   if(under>0){g.save();g.globalAlpha=under;g.fillStyle=gradient(water,h,[[0,'#397491'],[.55,'#16405c'],[1,'#050b16']]);g.fill();g.restore()}
+   drawUnderLight(g,w,water,h,t,Math.min(1,(h-water)/(h*.4)));
+   drawWhale(g,w,water+(h-water)*.62,t+17,'#0b1d30');
+   drawSwimmers(g,w,water+(h-water)*.18,h-20,t,w<=540?7:12,w<=540?2:3);
    g.strokeStyle='#7d93b84d';g.beginPath();const ruler=w-Math.max(14,(w-1052)/2+6);g.moveTo(ruler,water);g.lineTo(ruler,h*.9);for(let y=water;y<h*.9;y+=20){g.moveTo(ruler-6,y);g.lineTo(ruler,y)}g.stroke();
    g.font='11px monospace';g.fillStyle='#7d93b8';g.fillText('0m',ruler-30,water+2);
    // Sun glints flicker on the swell.
    for(let i=0;i<9;i++){const flick=Math.sin(t*2.3+i*1.9);if(flick>.35){const gx=w*(.4+((i*.137)%.5)),gy=water+4+(i%3)*4;rect(gx,gy,(2+i%3)*s*.6,1,'#dff4ff'+(flick>.75?'90':'45'))}}
+   if(water>h*.3&&(state==='home'||breach>=1))drawLeaper(g,w,water,t,Math.max(2,Math.round(s*.5)));
+   for(const {x:sx,age,size} of splashes)drawSplash(g,sx,water,age,size,Math.max(2,s*.4));
  }else{
-   const diving=state!=='home';
-   const depth=diving?displayDepth:0;
-   const shallow=diving && depth<200;
+   const depth=inDive?displayDepth:0;
+   const shallow=inDive && depth<200;
    g.fillStyle=gradient(0,h,[[0,shallow?'#397491':depth>=1000?'#0b1829':'#102b41'],[.55,shallow?'#16405c':'#0b1827'],[1,'#050b16']]);g.fillRect(0,0,w,h);
-   if(diving){
+   if(!inDive){
+     // Archive, packs and party pages: open water with fish and jellies.
+     drawUnderLight(g,w,0,h,t,.6);
+     drawWhale(g,w,h*.55,t,'#0b1d30');
+     drawJellies(g,w,h,t,false,5);
+     drawSwimmers(g,w,h*.1,h-20,t,12,w<=540?2:3);
+   }
+   if(inDive){
+     if(depth<1500)drawWhale(g,w,h*.58,t+5,depth<600?'#0d2a42':'#081626');
      // Overlapping polygonal shelves darken as the sub moves below the shelf.
      for(const side of [0,1]){
        const edge=side?w:0, dir=side?-1:1;
@@ -601,6 +743,7 @@ function draw(displayDepth=score,arrival=0,descentStart=null){
          }
        }
      }
+     if(depth>=2400)drawVents(g,w,h,t);
      if(depth>=200){
        g.font='11px monospace';g.fillStyle='#608495';
        g.fillText(depth>=4000?'ABYSSAL ZONE':depth>=1000?'MIDNIGHT ZONE':'TWILIGHT ZONE',Math.min(w*.08,54),h*.62);
@@ -613,7 +756,10 @@ function draw(displayDepth=score,arrival=0,descentStart=null){
        g.restore();
      }
      if(depth>=1000)for(let i=0;i<14;i++){const glow=Math.sin(t*(.6+i%4*.2)+i*2.1);if(glow>.55)rect(((i*3301+57)%991)/991*w,((i*1871+(depth*step/100|0))%997)/997*h,2,2,i%3?'#6af0d4':'#9fb6ff')}
+     if(depth>=200)drawJellies(g,w,h,t,depth>=1000,depth>=1000?7:4);
+     drawSchools(g,w,h,depth,marker,step,t);
      drawDeepObjects(g,w,h,depth,marker,step,t);
+     drawSwimmers(g,w,h*.12,h*.95,t,depth<1000?6:3,w<=540?2:3);
      const zero=Math.floor(depth/100)*100;
      g.font='11px monospace';g.textAlign='right';
      for(let i=-5;i<7;i++){
@@ -636,22 +782,37 @@ function draw(displayDepth=score,arrival=0,descentStart=null){
      g.textAlign='left';
    }
  }
- if(surface||state!=='home'){
+ if(surface||inDive){
    // Marine snow drifts slowly and streams upward past the sub as it sinks.
-   const top=surface?water:0,span=surface?h-water:h,rise=state!=='home'&&!surface?displayDepth*Math.max(46,h*.12)/100:0;
-   for(let i=0;i<115;i++){const x=((i*2333+92)%997)/997*w+Math.sin(t*.3+i)*4,y=top+((((i*2657+59)%991)/991*span-rise*(.4+i%3*.2)-t*(2+i%4))%span+span)%span;rect(x,y,i%5===0?2:1,i%5===0?2:1,i%7===0?'#78bce852':'#468bb52b')}
+   const swim=motion.drift-(1-easeInOut(transit))*DRIFT;
+   const top=surface?water:0,span=surface?h-water:h,rise=inDive&&!surface?displayDepth*Math.max(46,h*.12)/100+swim:0;
+   if(span>2)for(let i=0;i<115;i++){const x=((i*2333+92)%997)/997*w+Math.sin(t*.3+i)*4,y=top+((((i*2657+59)%991)/991*span-rise*(.4+i%3*.2)-t*(2+i%4))%span+span)%span;rect(x,y,i%5===0?2:1,i%5===0?2:1,i%7===0?'#78bce852':'#468bb52b')}
+   if(inDive&&transit<1)drawStreaks(g,w,h,t,Math.sin(Math.PI*transit),1);
+   if(rising)drawStreaks(g,w,h,t,rising,-1);
    if(surface){
      // Bubbles from the boat's hull, and a little krill swarm under the swell.
-     const s=w<=540?2:w<=768?4:7;
-     for(let i=0;i<5;i++){const phase=(t*.35+i/5)%1,bx=w*.25+s*(9+Math.sin(phase*10+i)*2);rect(bx,water+12+(1-phase)*h*.12,i%2?2:3,i%2?2:3,'#9fd3ea'+(phase<.2?'33':'66'))}
+     for(let i=0;i<5;i++){const phase=(t*.35+i/5)%1,bx=boatX+s*(9+Math.sin(phase*10+i)*2);rect(bx,water+12+(1-phase)*h*.12,i%2?2:3,i%2?2:3,'#9fd3ea'+(phase<.5?'33':'66'))}
      drawKrill(g,w*.18,water+h*.2,t,7,w<=540?40:70,w<=540?2:3);
+     const x=w*.66,y=water+h*.11+Math.sin(t*.9)*4;rect(x,y,11,5,'#5d1938');rect(x+7,y+5,9,7,'#47152f');rect(x+6,y+12,8,4,'#421d38');rect(x,y+15,8,3,'#45142c');
    }
-   if(surface){const x=w*.66,y=water+h*.11+Math.sin(t*.9)*4;rect(x,y,11,5,'#5d1938');rect(x+7,y+5,9,7,'#47152f');rect(x+6,y+12,8,4,'#421d38');rect(x,y+15,8,3,'#45142c')}
-   if(state!=='home'){
-     const x=Math.max(26,w*.14),y=h*(.15+Math.min(displayDepth,7000)/9800)+Math.sin(t*1.6)*2;
-     for(let i=0;i<4;i++){const phase=(t*.8+i/4)%1;rect(x-8-phase*10,y+3-phase*16+Math.sin(phase*8+i)*2,2,2,'#a9dcf0'+(phase<.5?'88':'40'))}
-     rect(x,y,28,9,preferences.color);rect(x+6,y-5,10,5,preferences.color);rect(x-5,y+2,5,5,preferences.color);rect(x+17,y+2,4,4,'#101d33');
-     if(Math.floor(t*10)%2)rect(x-7,y+1,2,7,'#c9d3dd');
+   // The plunge leaves a cloud of bubbles that wobble up and pop at the surface.
+   if(plunging&&p>.2&&p<1)for(let i=0;i<34;i++){
+     const born=.2+i*.016;if(p<born)continue;
+     const from=plungePose(born),age=(p-born)*3,wy=from.wy+4-(50+(i*37%70))*age-24*age*age;
+     if(wy<0)continue;
+     drawBubble(g,from.x+14+Math.sin(age*6+i)*5+(i%5-2)*4,water+wy,1+i%4+age*1.5,.75);
+   }
+   if(sub){
+     // Propeller bubbles, thicker while the sub is moving.
+     const busy=(plunging&&p<1)||transit<1||rising>0||(breach!==null&&breach<.62);
+     for(let i=0;i<(busy?10:4);i++){const phase=(t*(busy?1.6:.8)+i/(busy?10:4))%1;const bx=sub.x-8-phase*10,by=sub.y+3-phase*(busy?40:16)+Math.sin(phase*8+i)*2;if(!surface||by>water+2)rect(bx,by,2,2,'#a9dcf0'+(phase<.5?'88':'40'))}
+     const y=sub.y+Math.sin(t*1.6)*2;
+     g.save();g.translate(sub.x+14,y+4);g.rotate(sub.tilt);
+     rect(-14,-4,28,9,preferences.color);rect(-8,-9,10,5,preferences.color);rect(-19,-2,5,5,preferences.color);rect(3,-2,4,4,'#101d33');
+     if(Math.floor(t*10)%2)rect(-21,-3,2,7,'#c9d3dd');
+     // A headlight cone in the dark.
+     if(!surface&&displayDepth>=700){g.globalAlpha=.08;g.fillStyle='#fff7c2';g.beginPath();g.moveTo(14,0);g.lineTo(150,-34);g.lineTo(150,34);g.fill()}
+     g.restore();
    }
  }
 }
@@ -674,6 +835,7 @@ if(viewport){
 // Coalesce resize bursts into one repaint per frame.
 let resizeQueued=false;
 window.addEventListener('resize',()=>{if(resizeQueued)return;resizeQueued=true;requestAnimationFrame(()=>{resizeQueued=false;draw()})});
+startAmbient();
 home();
 updatePrefs();
 
