@@ -415,3 +415,10 @@ body.calm .diveScreen.playing .promptCard{animation:cardDive 3s both}body.calm.k
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}.bubbleField,.fxLayer,.ascentGauge,.scan::after{display:none}}
 @media(max-width:540px){.report.diveResults{margin-top:78px}.ascentGauge{top:22px;padding:4px 10px}.ascentGauge b{font-size:20px}}
 .bubbleField .ion sub,.bubbleField .ion sup{font-size:11px;line-height:0}.bubbleField .ion sub{vertical-align:-2px}.bubbleField .ion sup{vertical-align:6px}
+/* Touch screens: during the 3 s countdown the dock is invisible (its input already holds focus so the
+   keyboard can open) and only the countdown line shows in its place. */
+.answerDock .dockCountdown{display:none}
+.answerDock.waiting .dockCountdown{display:block;position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);white-space:nowrap;border-radius:16px;background:#0b1424e8;color:#aeccdf;padding:8px 15px;font-size:15px;letter-spacing:.06em}
+.answerDock.waiting .dockCountdown b{margin-left:4px;color:var(--cyan);font-size:20px}
+.answerDock>*{transition:opacity .3s}
+.answerDock.waiting>:not(.dockCountdown){opacity:0;pointer-events:none}

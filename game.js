@@ -163,8 +163,9 @@ function play(){
  const arrival=reduced?0:3000;
  const readyAt=Date.now()+arrival;
  // Phones only open the keyboard when an input is focused during the tap itself, so on touch screens the
- // answer box appears and takes focus right away (this runs inside the Begin or Descend tap), and the
- // countdown shows above it. The DIVE button stays off until the clock starts.
+ // answer box takes focus right away (this runs inside the Begin or Descend tap) but the dock stays
+ // invisible (.waiting) until the clock starts, with only the countdown line showing in its place.
+ // Typing is blocked until then. Elsewhere the dock is simply hidden during the countdown.
  const touch=!matchMedia('(pointer:fine)').matches,early=Boolean(arrival&&touch);
  state=arrival?'descending':'play';
  deadline=readyAt+25000;
@@ -175,13 +176,13 @@ function play(){
    ${wordRule?`<p class="wordRule">${wordRule}</p>`:''}<small>▼ rarer answers sink deeper ▼</small></article></div>
    <span class="srOnly timeWarning" aria-live="polite"></span>
    <div class="arrivalNotice" role="status" ${arrival&&!touch?'':'hidden'}></div>
-   <form class="answerDock" ${arrival&&!touch?'hidden':''}><output class="guessFeedback" aria-live="polite"></output><span id="clock" role="timer" aria-label="Seconds remaining">25</span>
+   <form class="answerDock${early?' waiting':''}" ${arrival&&!touch?'hidden':''}><span class="dockCountdown" role="status"></span><output class="guessFeedback" aria-live="polite"></output><span id="clock" role="timer" aria-label="Seconds remaining">25</span>
      <div class="inputMeter"><input class="answer" maxlength="100" required aria-label="Your answer" placeholder="Type one answer…" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" enterkeyhint="go"><div id="fill"></div></div>
      <button class="diveSubmit" type="submit" ${early?'disabled':''}>DIVE</button><button class="dockSkip" type="button" data-action="skip">Skip</button>
    </form></section>`;
  app.querySelector('form').onsubmit=e=>{e.preventDefault(); const answer=e.currentTarget.querySelector('input').value.trim(); if(answer)submit(answer)};
  const clock=document.querySelector('#clock'),fill=document.querySelector('#fill');
- const screen=app.querySelector('.diveScreen'),notice=early?app.querySelector('.guessFeedback'):app.querySelector('.arrivalNotice');
+ const screen=app.querySelector('.diveScreen'),notice=early?app.querySelector('.dockCountdown'):app.querySelector('.arrivalNotice');
  function tick(){
    const now=Date.now();
    if(state==='descending'){
@@ -191,7 +192,7 @@ function play(){
        return;
      }
      state='play';app.querySelector('form').hidden=false;
-     if(early){notice.textContent='';app.querySelector('.diveSubmit').disabled=false}
+     if(early){notice.textContent='';app.querySelector('form').classList.remove('waiting');app.querySelector('.diveSubmit').disabled=false}
      else{notice.hidden=true;app.querySelector('input').focus()}
      draw();
    }
@@ -224,6 +225,7 @@ function play(){
    },140);
  }
  const input=app.querySelector('input');
+ input.addEventListener('beforeinput',e=>{if(state==='descending')e.preventDefault()});
  input.addEventListener('input',()=>{
    const box=input.getBoundingClientRect();
    bubbles(box.left+Math.min(box.width-12,14+input.value.length*9),box.top+box.height/2,2,3);
