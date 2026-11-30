@@ -5,7 +5,7 @@ import {dailyOnly,modeAllowed} from './features.js';
 import {dailyDay,dailyStart,playDay} from './daily-clock.js';
 import {drawDeepObjects,drawSkyObjects,drawKrill} from './scene-art.js';
 import {drawMolecules,drawSonar,drawSplash,splashWave,drawBubble,drawUnderLight,drawStreaks,drawVents} from './scene-fx.js';
-import {fxOn,setFx,burst,bubbles,floatText,flash,rain,shake,startAmbient} from './fx.js';
+import {fxOn,setFx,burst,bubbles,floatText,flash,rain,shake,startAmbient,setWaterline} from './fx.js';
 
 // Initialize Vercel Web Analytics
 inject();
@@ -647,6 +647,7 @@ function draw(displayDepth=score,descentStart=null){
  const surface=homeSurface||atBoat||camLift>0;
  let water=homeSurface?level:level*(Math.max(0,1-displayDepth/80)*.36+camLift*.64);
  if(plunging)water+=Math.sin(t*2.3)*5*Math.sin(Math.PI*clamp01((p-.18)/.7));
+ setWaterline(surface?water:0);
  const bob=Math.round(Math.sin(t*1.4)*s*.45);
  // Where the sub rests: below the hull line at the surface, lower on the screen the deeper it is.
  const restX=Math.max(26,w*.14),restY=Math.max(h*(.15+Math.min(displayDepth,7000)/9800),water+h*.14);

@@ -39,9 +39,25 @@ export function burst(x,y,{colors=party,count=30,power=1,emoji=null}={}){
  }
 }
 // A few bubbles that wobble up from (x,y).
+// The canvas reports where the sea surface is on screen (0 when the view is all underwater), so
+// bubbles never rise into the sky: the bubble field is clipped there and new bubbles stop at it.
+let waterline=0,field=null;
+export function setWaterline(y){
+ y=Math.max(0,Math.round(y));
+ if(y===waterline)return;
+ waterline=y;
+ if(field)field.style.top=y+'px';
+}
+// One bubble that wobbles up from (x,y) and pops at the surface rather than above it.
+function bubble(x,y,size,drift,rise){
+ const room=y-waterline-size;
+ if(room<8)return;
+ spawn('fxTrail',x,y,{s:size+'px',dx:drift+'px',rise:Math.min(rise,room)+'px'},null,1300);
+}
+// A few bubbles that wobble up from (x,y).
 export function bubbles(x,y,count=3,spread=10){
  if(!fxOn())return;
- for(let i=0;i<count;i++)spawn('fxTrail',x+rand(-spread,spread),y+rand(-4,4),{s:rand(4,11)+'px',dx:rand(-16,16)+'px',rise:rand(40,110)+'px'},null,1300);
+ for(let i=0;i<count;i++)bubble(x+rand(-spread,spread),y+rand(-4,4),rand(4,11),rand(-16,16),rand(40,110));
 }
 export function floatText(text,x,y,color){if(fxOn())spawn('fxText',x,y,{c:color},text,1900)}
 export function flash(color='#ffffff'){if(fxOn())spawn('fxFlash',0,0,{c:color},null,800)}
@@ -64,18 +80,19 @@ const species=[['O','2',''],['CO','2',''],['H','2','O'],['NO','3','−'],['PO','
  .map(([base,sub,tail])=>base+(sub?'<sub>'+sub+'</sub>':'')+(tail==='O'?'O':tail?'<sup>'+tail+'</sup>':''));
 // The always-on layers: rising bubbles behind the page (some carrying a formula) and the cursor trail.
 export function startAmbient(){
- const field=document.createElement('div');
+ field=document.createElement('div');
  field.className='bubbleField';field.setAttribute('aria-hidden','true');
  field.innerHTML=Array.from({length:18},(_,i)=>{
    const label=i%3===0?species[i/3%species.length]:'';
    return `<i class="${label?'ion':''}" style="--x:${rand(2,95).toFixed(1)}%;--s:${label?'auto':rand(4,14).toFixed(0)+'px'};--d:${rand(12,22).toFixed(1)}s;--delay:${(-rand(0,22)).toFixed(1)}s;--sway:${rand(6,20).toFixed(0)}px;--w:${rand(2,3.6).toFixed(1)}s">${label?'<span>'+label+'</span>':''}</i>`;
  }).join('');
+ field.style.top=waterline+'px';
  document.querySelector('#scene').after(field);
  let last=0;
  addEventListener('pointermove',e=>{
    if(e.pointerType!=='mouse'||!fxOn())return;
    const now=performance.now();if(now-last<40)return;last=now;
-   spawn('fxTrail',e.clientX,e.clientY,{s:rand(4,10)+'px',dx:rand(-14,14)+'px',rise:rand(30,70)+'px'},null,1300);
+   bubble(e.clientX,e.clientY,rand(4,10),rand(-14,14),rand(30,70));
  },{passive:true});
  addEventListener('pointerdown',e=>{
    if(!fxOn())return;
