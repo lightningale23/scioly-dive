@@ -59,14 +59,16 @@ export function shake(level=1){
 }
 
 // Dissolved species a Water Quality or Chemistry Lab competitor would know, written on some bubbles.
-const species=['O₂','CO₂','H₂O','NO₃⁻','PO₄³⁻','Na⁺','Cl⁻','Ca²⁺','HCO₃⁻','NH₄⁺','Mg²⁺','SO₄²⁻'];
+// Written as markup: the pixel font has no Unicode subscripts or superscripts. [formula, sub, charge]
+const species=[['O','2',''],['CO','2',''],['H','2','O'],['NO','3','−'],['PO','4','3−'],['Na','','+'],['Cl','','−'],['Ca','','2+'],['HCO','3','−'],['NH','4','+'],['Mg','','2+'],['SO','4','2−']]
+ .map(([base,sub,tail])=>base+(sub?'<sub>'+sub+'</sub>':'')+(tail==='O'?'O':tail?'<sup>'+tail+'</sup>':''));
 // The always-on layers: rising bubbles behind the page (some carrying a formula) and the cursor trail.
 export function startAmbient(){
  const field=document.createElement('div');
  field.className='bubbleField';field.setAttribute('aria-hidden','true');
  field.innerHTML=Array.from({length:18},(_,i)=>{
    const label=i%3===0?species[i/3%species.length]:'';
-   return `<i class="${label?'ion':''}" style="--x:${rand(2,95).toFixed(1)}%;--s:${label?'auto':rand(4,14).toFixed(0)+'px'};--d:${rand(12,22).toFixed(1)}s;--delay:${(-rand(0,22)).toFixed(1)}s;--sway:${rand(6,20).toFixed(0)}px;--w:${rand(2,3.6).toFixed(1)}s">${label}</i>`;
+   return `<i class="${label?'ion':''}" style="--x:${rand(2,95).toFixed(1)}%;--s:${label?'auto':rand(4,14).toFixed(0)+'px'};--d:${rand(12,22).toFixed(1)}s;--delay:${(-rand(0,22)).toFixed(1)}s;--sway:${rand(6,20).toFixed(0)}px;--w:${rand(2,3.6).toFixed(1)}s">${label?'<span>'+label+'</span>':''}</i>`;
  }).join('');
  document.querySelector('#scene').after(field);
  let last=0;

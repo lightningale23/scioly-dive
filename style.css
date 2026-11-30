@@ -163,7 +163,7 @@ header button{background:#0b1526bf}
 .diveScreen{min-height:100vh;min-height:100dvh;display:grid;grid-template-rows:auto 1fr auto;padding:14px 16px max(15px,env(safe-area-inset-bottom));gap:14px}
 .diveHud{width:min(660px,calc(100% - 76px));margin:0 auto;display:flex;align-items:start;justify-content:space-between;gap:8px}
 .gauge{min-width:92px;padding:7px 12px;background:#0e192be8;border-top:1px solid #35465d;border-radius:5px}
-.gauge small,.roundTrack{font:10px/1.5 monospace;letter-spacing:.14em;color:#acbcd0}
+.gauge small,.roundTrack{font:14px/1.5 VT323,monospace;letter-spacing:.14em;color:#acbcd0}
 .gauge b{display:block;color:var(--cyan);font-size:23px;font-weight:400;line-height:1.1;font-variant-numeric:tabular-nums}
 .gauge:last-child{text-align:right}.gauge:last-child b{color:var(--pink)}
 .roundTrack{text-align:center}.roundTrack div{display:flex;gap:4px;justify-content:center;margin:7px 0}
@@ -185,7 +185,7 @@ header button{background:#0b1526bf}
 .diveResults{padding-top:clamp(70px,10vh,110px)}.diveResults .box{border-top:2px solid var(--cyan)}.diveResults h1{font-size:48px;color:var(--cyan);margin-bottom:0}.finalPoints{color:#ff8cb1;margin:4px 0}.review li::marker{color:var(--cyan)}
 @keyframes catchRise{from{transform:translateY(-24px);opacity:0}to{transform:translateY(0);opacity:1}}
 @media(prefers-reduced-motion:reduce){.revealCard{animation:none}}
-@media(max-width:580px){.diveHud{width:calc(100% - 32px);margin-left:32px}.gauge{min-width:60px;padding:5px 7px}.gauge b{font-size:17px}.roundTrack{font-size:9px}.roundTrack i{width:7px;height:7px}.answerDock{gap:5px}.diveSubmit{padding:6px 9px}.answerDock #clock{width:36px;height:36px}.promptStage{padding-top:8vh}.diveScreen{padding-inline:10px}}
+@media(max-width:580px){.diveHud{width:calc(100% - 32px);margin-left:32px}.gauge{min-width:60px;padding:5px 7px}.gauge b{font-size:17px}.roundTrack{font-size:13px}.roundTrack i{width:7px;height:7px}.answerDock{gap:5px}.diveSubmit{padding:6px 9px}.answerDock #clock{width:36px;height:36px}.promptStage{padding-top:8vh}.diveScreen{padding-inline:10px}}
 @media(max-height:520px){.diveScreen{gap:6px}.promptStage,.revealStage{padding:6px 0}.catchMark{font-size:28px}.catchDistance,.catchExamples{margin:5px}}
 @media(max-width:580px){.diveHud{margin-left:42px;width:calc(100% - 42px)}}
 .answerDock{position:relative}.guessFeedback:not(:empty){position:absolute;bottom:calc(100% + 10px);left:50%;transform:translateX(-50%);width:max-content;max-width:100%;padding:8px 12px;background:#0c1b2e;border:1px solid #38536b;color:#c7e5ee;font-size:16px;text-align:center;overflow-wrap:anywhere}
@@ -210,7 +210,7 @@ header button{background:#0b1526bf}
 .catchExamples summary,.report summary{cursor:pointer}.diveScreen .descend{border-color:#63dfee}
 body:has(.diveScreen) #tools{display:block;margin-top:50px}body:has(.diveScreen) #tools [data-panel]{display:none}
 .report{position:relative;width:min(510px,calc(100% - 44px));margin:auto;padding:50px 0 65px}.reportHead,.axisLabels{display:flex;align-items:center;justify-content:space-between;gap:12px}
-.reportHead b{font-size:22px;letter-spacing:.07em;text-shadow:-2px 1px #c44a7e,2px -1px #419ba7}.reportHead span,.report h2,.axisLabels{font:11px/1.6 monospace;letter-spacing:.11em;color:#b3c0d3}
+.reportHead b{font-size:22px;letter-spacing:.07em;text-shadow:-2px 1px #c44a7e,2px -1px #419ba7}.reportHead span,.report h2,.axisLabels{font:15px/1.6 VT323,monospace;letter-spacing:.11em;color:#b3c0d3}
 .report h1{font-size:clamp(48px,9vw,74px);color:var(--foam);margin:20px 0 0}.report h1 small{font-size:20px;color:var(--cyan)}.report>p{color:#abc2d0}.report h2{margin:36px 0 12px}.report h2 small{color:#8797ae;margin-left:8px}
 .localScores{height:84px;position:relative;border-bottom:1px solid #56b9c4;display:flex;align-items:end;gap:2px}.localScores i{flex:1;background:linear-gradient(#458893,#16313f)}.localScores b{position:absolute;height:100%;bottom:0;border-left:2px solid var(--pink)}
 .axisLabels{font-size:10px;margin:6px 0}.logChart{height:150px;display:flex;padding:0 12px;margin:15px 0 50px;background:repeating-linear-gradient(to bottom,#34516980 0 1px,transparent 1px 25%);border-bottom:1px solid #34516980}
@@ -219,7 +219,7 @@ body:has(.diveScreen) #tools{display:block;margin-top:50px}body:has(.diveScreen)
 @media(prefers-reduced-motion:reduce){.catchMark span,.catchMark i,.promptStage,.guessFeedback.miss{animation:none}}
 .answerDock #clock{border:0;background:radial-gradient(circle,#0b1b2a 58%,transparent 60%),conic-gradient(var(--cyan) var(--remaining,100%),#243c50 0);box-shadow:0 0 0 3px #122330}
 .urgent .answerDock #clock{background:radial-gradient(circle,#211522 58%,transparent 60%),conic-gradient(#ff719e var(--remaining),#602c42 0)}
-.logChart{position:relative;margin-left:24px}.chartTicks{position:absolute;right:calc(100% + 6px);height:100%;display:flex;flex-direction:column;justify-content:space-between;font:9px/1 monospace;color:#8799af}
+.logChart{position:relative;margin-left:24px}.chartTicks{position:absolute;right:calc(100% + 6px);height:100%;display:flex;flex-direction:column;justify-content:space-between;font:13px/1 VT323,monospace;color:#8799af}
 .sinkingGuess{pointer-events:none;position:fixed;top:42%;left:50%;max-width:86%;overflow-wrap:anywhere;padding:7px 14px;background:#111f30;color:var(--rarity);border-radius:4px;animation:sinkGuess .72s ease-in both}
 @keyframes sinkGuess{0%{opacity:0;transform:translate(-50%,-45px)}20%{opacity:1}85%{opacity:1}100%{opacity:0;transform:translate(-50%,38px)}}
 .sinkingGuess+.revealStage .revealCard{animation-delay:.64s;animation-fill-mode:both}
@@ -236,7 +236,7 @@ body:has(.diveScreen) #tools{display:block;margin-top:50px}body:has(.diveScreen)
 
 /* Daily-only polish: dated hero, rollover countdown, readable round counter. */
 .hero .diveDate{margin:6px 0 0;font-size:14px;letter-spacing:.28em;color:#2f5f86}
-.nextDive{margin:12px 0 0;text-align:center;font:12px/1.4 monospace;letter-spacing:.2em;color:#8fa3bd}
+.nextDive{margin:12px 0 0;text-align:center;font:16px/1.4 VT323,monospace;letter-spacing:.2em;color:#8fa3bd}
 .nextDive b{display:inline-block;min-width:8ch;margin-left:6px;color:var(--cyan);font-size:15px;letter-spacing:.12em}
 .diveResults .nextDive{text-align:left;margin:4px 0 18px}
 .roundTrack{background:#0b1626cc;border:1px solid #ffffff14;padding:4px 10px 6px;color:#d4deea}
@@ -250,19 +250,19 @@ body:has(.diveScreen) #tools{display:block;margin-top:50px}body:has(.diveScreen)
 .sinkingGuess+.revealStage .revealCard,.sinkingGuess~.revealStage .revealCard{animation-delay:1.3s;animation-fill-mode:both}
 .catchLine{margin:6px 0 0;font-size:14px;color:var(--rarity);opacity:.9}
 .catchFact{margin:14px auto 0;max-width:440px;padding:10px 14px;border-left:3px solid #ffe588;background:#101b2c;box-shadow:0 0 0 1px #ffe58826;text-align:left;font-size:14px;line-height:1.45;color:#dfe8f3}
-.catchFact b{display:block;margin-bottom:4px;font:11px/1.3 monospace;letter-spacing:.16em;color:#ffe588;text-transform:uppercase}
+.catchFact b{display:block;margin-bottom:4px;font:15px/1.3 VT323,monospace;letter-spacing:.16em;color:#ffe588;text-transform:uppercase}
 .catchPanel .catchFact{margin:6px 0 12px;max-width:none}
 .bearings li span i{font-style:normal;color:#7f93ab}.bearings .earned span i{color:#ffc3d6}
 @media(prefers-reduced-motion:reduce){.sinkingGuess~.revealStage .revealCard{animation:none}}
 
 /* Science Olympiad touches: event-type badges (after the rules manual's event types), and a tournament medal on the results. */
-.typeBadge{display:inline-block;margin-left:6px;padding:1px 6px;border:1px solid currentColor;border-radius:2px;font:10px/1.5 monospace;letter-spacing:.12em;text-transform:uppercase;vertical-align:1px;white-space:nowrap}
+.typeBadge{display:inline-block;margin-left:6px;padding:1px 6px;border:1px solid currentColor;border-radius:2px;font:14px/1.5 VT323,monospace;letter-spacing:.12em;text-transform:uppercase;vertical-align:1px;white-space:nowrap}
 .typeBadge[data-type=core]{color:#6fd3ff}.typeBadge[data-type=build]{color:#ffb35c}.typeBadge[data-type=lab]{color:#7ee8a2}.typeBadge[data-type=hybrid]{color:#c7a6ff}
 .promptCard .event .typeBadge,.revealCard .event .typeBadge{font-size:9px}
 .arrivalNotice b{display:inline-block;min-width:1ch;margin-left:4px;color:var(--cyan);font-size:20px;animation:countPulse 1s ease-out infinite}
 @keyframes countPulse{0%{transform:scale(1.35);opacity:.6}35%{transform:scale(1);opacity:1}}
 .scoreLine{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
-.medal{display:flex;flex-direction:column;align-items:center;gap:4px;font:10px/1.2 monospace;letter-spacing:.14em;color:#c9d6e6}
+.medal{display:flex;flex-direction:column;align-items:center;gap:4px;font:14px/1.2 VT323,monospace;letter-spacing:.14em;color:#c9d6e6}
 .medal i{position:relative;width:44px;height:44px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff8 0 18%,transparent 19%),var(--metal);box-shadow:inset 0 0 0 4px #0003,0 0 0 2px var(--rim,#0000),0 0 18px var(--glow,#0000);margin-top:18px}
 .medal i::before,.medal i::after{content:'';position:absolute;top:-20px;width:14px;height:24px;background:var(--ribbon,#4de3ff)}
 .medal i::before{left:8px;transform:skewX(18deg)}.medal i::after{right:8px;transform:skewX(-18deg);background:var(--ribbon2,#ff5d8f)}
@@ -272,7 +272,7 @@ body:has(.diveScreen) #tools{display:block;margin-top:50px}body:has(.diveScreen)
 .medal[data-medal=bronze]{--metal:linear-gradient(135deg,#f0b27a,#9a5a26);--glow:#e8945544;--rim:#5c3311}
 .medal[data-medal=ribbon] i{border-radius:6px 6px 50% 50%;--metal:linear-gradient(135deg,#4de3ff,#2b7fb8)}
 .bearings li{align-items:baseline}.bearings li span{flex:1}
-.bandMedal{font:10px/1 monospace;letter-spacing:.1em;text-transform:uppercase;font-style:normal;color:#7f93ab;white-space:nowrap}
+.bandMedal{font:14px/1 VT323,monospace;letter-spacing:.1em;text-transform:uppercase;font-style:normal;color:#7f93ab;white-space:nowrap}
 .bandMedal[data-medal=gold]{color:#ffd45a}.bandMedal[data-medal=silver]{color:#cfd9e4}.bandMedal[data-medal=bronze]{color:#e89455}
 @media(prefers-reduced-motion:reduce){.arrivalNotice b{animation:none}}
 /* While a phone keyboard is up (body.keyboard, set from visualViewport in game.js), the dive screen fits the
@@ -298,8 +298,8 @@ body.keyboard #tools{display:none}
 
 .bubbleField{position:fixed;inset:0;pointer-events:none;overflow:hidden}
 body.surface .bubbleField{top:var(--water)}
-.bubbleField i{position:absolute;display:grid;place-items:center;font:11px/1 monospace;font-style:normal;color:#cdefffb3;left:var(--x);bottom:-30px;width:var(--s);height:var(--s);border-radius:50%;border:1.5px solid #bfe8ff88;background:radial-gradient(circle at 32% 30%,#ffffffcc 0 14%,#bfe8ff1c 18%,transparent 62%);animation:bubbleUp var(--d) linear var(--delay) infinite,bubbleSway var(--w) ease-in-out var(--delay) infinite alternate}
-.bubbleField .ion{width:auto;height:auto;min-width:38px;min-height:38px;padding:6px;font-size:13px;color:#e8f6ff;text-shadow:0 0 6px #4de3ff;border-color:#bfe8ffb3;background:radial-gradient(circle at 18% 16%,#ffffffcc 0 6%,#bfe8ff1a 9%,transparent 70%)}
+.bubbleField i{position:absolute;display:grid;place-items:center;font:15px/1 VT323,monospace;font-style:normal;color:#cdefffb3;left:var(--x);bottom:-30px;width:var(--s);height:var(--s);border-radius:50%;border:1.5px solid #bfe8ff88;background:radial-gradient(circle at 32% 30%,#ffffffcc 0 14%,#bfe8ff1c 18%,transparent 62%);animation:bubbleUp var(--d) linear var(--delay) infinite,bubbleSway var(--w) ease-in-out var(--delay) infinite alternate}
+.bubbleField .ion{width:auto;height:auto;min-width:40px;min-height:40px;padding:6px 7px;font-size:18px;color:#e8f6ff;text-shadow:0 0 6px #4de3ff;border-color:#bfe8ffb3;background:radial-gradient(circle at 18% 16%,#ffffffcc 0 6%,#bfe8ff1a 9%,transparent 70%)}
 @keyframes bubbleUp{from{translate:0 0}to{translate:0 calc(-100vh - 60px)}}
 @keyframes bubbleSway{from{transform:translateX(calc(var(--sway)*-1))}to{transform:translateX(var(--sway))}}
 
@@ -406,7 +406,7 @@ dialog .tile span{display:inline-block;animation:floaty 2s ease-in-out infinite}
 @keyframes earnedGlow{to{background:#2a2350;box-shadow:inset 3px 0 #ff5d8f,0 0 16px #ff5d8f44}}
 .ascentGauge{position:fixed;z-index:4;top:24px;right:12px;padding:6px 12px;background:#0b1526e8;border:1px solid #4de3ff;box-shadow:0 0 14px #4de3ff55;text-align:right;pointer-events:none}
 .ascentGauge:empty{display:none}
-.ascentGauge small{display:block;font:10px/1.4 monospace;letter-spacing:.16em;color:#a8bad2}
+.ascentGauge small{display:block;font:14px/1.4 VT323,monospace;letter-spacing:.16em;color:#a8bad2}
 .ascentGauge b{font-size:24px;font-weight:400;color:var(--cyan);font-variant-numeric:tabular-nums}
 .ascentGauge.done{border-color:#ffe588;box-shadow:0 0 22px #ffe58888;animation:surfacedPop .6s cubic-bezier(.2,1.6,.4,1),fadeAway .8s ease-in 3.2s forwards}
 .ascentGauge.done b{color:#ffe588}
@@ -418,3 +418,4 @@ body.calm .bubbleField,body.calm .fxLayer{display:none}
 body.calm .diveScreen.playing .promptCard{animation:cardDive 3s both}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}.bubbleField,.fxLayer,.ascentGauge,.scan::after{display:none}}
 @media(max-width:540px){.report.diveResults{margin-top:78px}.ascentGauge{top:22px;padding:4px 10px}.ascentGauge b{font-size:20px}}
+.bubbleField .ion sub,.bubbleField .ion sup{font-size:12px;line-height:0}.bubbleField .ion sub{vertical-align:-3px}.bubbleField .ion sup{vertical-align:7px}

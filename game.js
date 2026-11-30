@@ -639,7 +639,7 @@ function draw(displayDepth=score,descentStart=null){
    if(A.gauge&&A.shown!==shown){
      A.shown=shown;
      A.gauge.classList.toggle('done',shown==='up');
-     A.gauge.innerHTML=shown==='up'?'<small>SURFACED</small><b>☀ 0 m</b>':'<small>ASCENDING ▲</small><b>'+shown.toLocaleString()+' m</b>';
+     A.gauge.innerHTML=shown==='up'?'<small>SURFACED!</small><b>0 m</b>':'<small>ASCENDING</small><b>'+shown.toLocaleString()+' m</b>';
    }
  }
  const inDive=state!=='home';
@@ -701,7 +701,7 @@ function draw(displayDepth=score,descentStart=null){
    drawUnderLight(g,w,water,h,t,Math.min(1,(h-water)/(h*.4)));
    drawMolecules(g,w,water+20,h,t,w<=540?4:6,w<=540?1.2:1.8);
    g.strokeStyle='#7d93b84d';g.beginPath();const ruler=w-Math.max(14,(w-1052)/2+6);g.moveTo(ruler,water);g.lineTo(ruler,h*.9);for(let y=water;y<h*.9;y+=20){g.moveTo(ruler-6,y);g.lineTo(ruler,y)}g.stroke();
-   g.font='11px monospace';g.fillStyle='#7d93b8';g.fillText('0m',ruler-30,water+2);
+   g.font='15px VT323,monospace';g.fillStyle='#7d93b8';g.fillText('0m',ruler-30,water+2);
    // Sun glints flicker on the swell.
    for(let i=0;i<9;i++){const flick=Math.sin(t*2.3+i*1.9);if(flick>.35){const gx=w*(.4+((i*.137)%.5)),gy=water+4+(i%3)*4;rect(gx,gy,(2+i%3)*s*.6,1,'#dff4ff'+(flick>.75?'90':'45'))}}
    for(const {x:sx,age,size} of splashes)drawSplash(g,sx,water,age,size,Math.max(2,s*.4));
@@ -737,7 +737,7 @@ function draw(displayDepth=score,descentStart=null){
      }
      if(depth>=2400)drawVents(g,w,h,t);
      if(depth>=200){
-       g.font='11px monospace';g.fillStyle='#608495';
+       g.font='15px VT323,monospace';g.fillStyle='#608495';
        g.fillText(depth>=4000?'ABYSSAL ZONE':depth>=1000?'MIDNIGHT ZONE':'TWILIGHT ZONE',Math.min(w*.08,54),h*.62);
      }
      const step=Math.max(46,h*.12), marker=h*.42;
@@ -751,7 +751,7 @@ function draw(displayDepth=score,descentStart=null){
      drawMolecules(g,w,0,h,t,depth<1000?5:3,w<=540?1.2:1.8);
      drawDeepObjects(g,w,h,depth,marker,step,t);
      const zero=Math.floor(depth/100)*100;
-     g.font='11px monospace';g.textAlign='right';
+     g.font='15px VT323,monospace';g.textAlign='right';
      for(let i=-5;i<7;i++){
        const value=zero+100*i,y=marker+(value-depth)*step/100;
        if(value<0||y<65||y>h-60)continue;
@@ -829,6 +829,8 @@ window.addEventListener('resize',()=>{if(resizeQueued)return;resizeQueued=true;r
 startAmbient();
 home();
 updatePrefs();
+// Canvas text uses the pixel font; repaint once it has loaded (matters for reduced-motion still frames).
+document.fonts?.load('15px VT323').then(()=>draw(...sceneArgs)).catch(()=>{});
 
 
 

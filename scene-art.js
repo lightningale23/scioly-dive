@@ -125,7 +125,7 @@ const deep=[
    sprite(g,bottle,x,y+(5+bob)*u,u);
    // A Caesar shift of three decodes itself letter by letter, then scrambles again.
    const plain='THE DEEP',cipher='WKH GHHS',phase=t%9,solved=phase<3?0:phase<6?Math.floor((phase-3)*3):8;
-   g.save();g.font=Math.max(10,u*4)+'px monospace';g.fillStyle=solved>=8?palette.g:'#9fbfd0';g.textAlign='left';
+   g.save();g.font=Math.max(14,u*5.5)+'px VT323,monospace';g.fillStyle=solved>=8?palette.g:'#9fbfd0';g.textAlign='left';
    g.fillText([...cipher].map((c,i)=>i<solved?plain[i]:c).join(''),x+u,y+3*u);g.restore();
  },17,10],
  ['Anatomy & Physiology',(g,x,y,u,t)=>{
@@ -196,7 +196,7 @@ const firstDepth=150,spacing=340;
 // Draws the deep objects that fall on screen. y for a depth matches the depth ruler in draw().
 export function drawDeepObjects(g,w,h,depth,marker,step,t){
  const u=w<=540?2:w<=900?3:4;
- g.save();g.font='10px monospace';g.textAlign='center';
+ g.save();g.font='14px VT323,monospace';g.textAlign='center';
  deep.forEach(([event,paint,cols,rows],i)=>{
    const y=marker+(firstDepth+i*spacing-depth)*step/100;
    if(y<-rows*u-20||y>h+20)return;
@@ -216,7 +216,7 @@ export function drawDeepObjects(g,w,h,depth,marker,step,t){
 // compact: during a dive at the surface the sky is a thin strip under the HUD, so only the hovercraft shows.
 export function drawSkyObjects(g,w,water,t,s,compact=false){
  const u=Math.max(2,Math.round(s*.5));
- const label=(text,x,y,color)=>{g.save();g.globalAlpha=.7;g.font='10px monospace';g.textAlign='center';g.fillStyle=color;g.fillText(text,x,y);g.restore()};
+ const label=(text,x,y,color)=>{g.save();g.globalAlpha=.7;g.font='14px VT323,monospace';g.textAlign='center';g.fillStyle=color;g.fillText(text,x,y);g.restore()};
  if(!compact){
  // Remote Sensing: a satellite crossing high overhead, its swath faintly scanning the sea.
  {
