@@ -704,7 +704,6 @@ function draw(displayDepth=score,descentStart=null){
    if(under>0){g.save();g.globalAlpha=under;g.fillStyle=gradient(water,h,[[0,'#397491'],[.55,'#16405c'],[1,'#050b16']]);g.fill();g.restore()}
    drawUnderLight(g,w,water,h,t,Math.min(1,(h-water)/(h*.4)));
    drawMolecules(g,w,water+20,h,t,w<=540?4:6,w<=540?1.2:1.8);
-   drawDrifters(g,w,water+30,h-24,t,w<=540?2:3);
    drawBuoy(g,w*(w<=540?.87:.9),water,t,Math.max(2,Math.round(s*.45)),water>h*.3);
    g.strokeStyle='#7d93b84d';g.beginPath();const ruler=w-Math.max(14,(w-1052)/2+6);g.moveTo(ruler,water);g.lineTo(ruler,h*.9);for(let y=water;y<h*.9;y+=20){g.moveTo(ruler-6,y);g.lineTo(ruler,y)}g.stroke();
    g.font='15px VT323,monospace';g.fillStyle='#7d93b8';g.fillText('0m',ruler-30,water+2);
@@ -719,7 +718,6 @@ function draw(displayDepth=score,descentStart=null){
      // Archive, packs and party pages: open water with drifting molecules.
      drawUnderLight(g,w,0,h,t,.6);
      drawMolecules(g,w,0,h,t,7,w<=540?1.2:1.8);
-     drawDrifters(g,w,h*.08,h-24,t,w<=540?2:3);
    }
    if(inDive){
      // Overlapping polygonal shelves darken as the sub moves below the shelf.
@@ -737,16 +735,17 @@ function draw(displayDepth=score,descentStart=null){
          facet([[0,-.4],[reach*.6,-.25],[reach,.06],[reach*.86,.72],[reach*.37,1.08],[0,1.2]],j%2?'#101c2c':'#122031');
          facet([[0,-.4],[reach*.6,-.25],[reach,.06],[reach*.54,-.06],[0,-.19]],'#1a2938');
          facet([[reach,.06],[reach*.86,.72],[reach*.37,1.08],[reach*.64,.53]],'#0a1320');
-         // Botany kelp sways on the sunlit shelves; Rocks & Minerals crystals glint on the deep ones.
+         // Each zone's own seafloor: Botany kelp in the sunlit shallows (near the Water Quality and
+         // Botany objects), Rocks & Minerals crystals in the abyss (near Dynamic Planet and Rocks & Minerals).
          const tu=w<=540?2:3;
          if(depth<700&&j%3===side)drawKelp(g,edge+dir*reach*.5,y-pitch*.27,t,tu,10+j%5);
-         if(depth>=1000&&j%2===side)drawCrystal(g,edge+dir*reach*.35-tu*1.5,y-pitch*.33-tu*3,t,tu,j+side*3);
+         if(depth>=4400&&j%2===side)drawCrystal(g,edge+dir*reach*.35-tu*1.5,y-pitch*.33-tu*3,t,tu,j+side*3);
          if(depth>=2400 && j%3===side){
            rect(edge+dir*reach*.42,y+pitch*.35,4,4,j%2?'#377783':'#6b3957');
          }
        }
      }
-     if(depth>=2400)drawVents(g,w,h,t);
+     if(depth>=4400)drawVents(g,w,h,t);
      if(depth>=200){
        g.font='15px VT323,monospace';g.fillStyle='#608495';
        g.fillText(depth>=4000?'ABYSSAL ZONE':depth>=1000?'MIDNIGHT ZONE':'TWILIGHT ZONE',Math.min(w*.08,54),h*.62);
@@ -760,7 +759,7 @@ function draw(displayDepth=score,descentStart=null){
      }
      if(depth>=1000)for(let i=0;i<14;i++){const glow=Math.sin(t*(.6+i%4*.2)+i*2.1);if(glow>.55)rect(((i*3301+57)%991)/991*w,((i*1871+(depth*step/100|0))%997)/997*h,2,2,i%3?'#6af0d4':'#9fb6ff')}
      drawMolecules(g,w,0,h,t,depth<1000?5:3,w<=540?1.2:1.8);
-     drawDrifters(g,w,h*.14,h*.9,t,w<=540?2:3);
+     drawDrifters(g,w,h,depth,marker,step,t,w<=540?2:3);
      drawDeepObjects(g,w,h,depth,marker,step,t);
      const zero=Math.floor(depth/100)*100;
      g.font='15px VT323,monospace';g.textAlign='right';

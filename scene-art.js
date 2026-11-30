@@ -192,6 +192,8 @@ const deep=[
 ];
 const deepEvents=deep.map(([event])=>event);
 const firstDepth=150,spacing=340;
+// The depth in meters where an event's object hangs (null for the four sky and surface events).
+export const deepDepth=event=>{const i=deepEvents.indexOf(event);return i<0?null:firstDepth+i*spacing};
 
 // Draws the deep objects that fall on screen. y for a depth matches the depth ruler in draw().
 export function drawDeepObjects(g,w,h,depth,marker,step,t){

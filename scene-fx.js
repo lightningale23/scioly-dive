@@ -1,3 +1,4 @@
+import {deepDepth} from './scene-art.js';
 // Extra life for the canvas scene: drifting molecules, sonar pings, hydrothermal vent bubbles, and the
 // splash, bubble, light and speed effects used when the sub dives in, descends and surfaces.
 // Like scene-art.js, everything is a pure function of the time t (seconds) and its arguments.
@@ -121,7 +122,8 @@ export function drawStreaks(g,w,h,t,strength,dir=1){
  g.restore();
 }
 
-// Bubble columns rising from hydrothermal vents along the seafloor shelves (abyssal depths).
+// Bubble columns rising from hydrothermal vents along the shelves, in the abyss around the Dynamic
+// Planet, Thermodynamics and Rocks & Minerals objects.
 export function drawVents(g,w,h,t){
  for(let v=0;v<4;v++){
    const x=v%2?w-w*(.06+.05*v):w*(.06+.05*v);
@@ -132,11 +134,12 @@ export function drawVents(g,w,h,t){
  }
 }
 
-// ---- A second layer of event objects -------------------------------------------------------
-// scene-art.js hangs one object per event at depth. These drift through every view instead, each
-// with a small label: a Codebusters cipher that decodes itself, a Designer Genes chromosome, a
-// Disease Detectives bacteriophage, Anatomy & Physiology red blood cells, a Circuit Lab LED
-// circuit and a Forensics fingerprint.
+// ---- A second object for some events, in that event's territory ----------------------------
+// scene-art.js hangs one object per event at its own depth. Six events also get a companion that
+// swims slowly around the water just below their object, so each stretch of the dive belongs to
+// one event instead of the same things drifting past at every depth: a Codebusters cipher that
+// decodes itself, a Designer Genes chromosome, a Disease Detectives bacteriophage, Anatomy &
+// Physiology red blood cells, a Circuit Lab LED circuit and a Forensics fingerprint.
 const ink={p:'#ff709f',y:'#ffe588',w:'#e7f1ef',v:'#c1a2ff',V:'#e6dbff',s:'#9aaac1',t:'#d9b27a',b:'#4f8fbf',r:'#ef5a5a',k:'#13202c',g:'#7fd38b',G:'#3f8f5a'};
 function pixels(g,rows,x,y,u,pal=ink){rows.forEach((row,j)=>[...row].forEach((c,k)=>{if(c!==' ')px(g,x+k*u,y+j*u,u,u,pal[c])}))}
 const chromosome=['pp     pp',' pp   pp ',' yp   py ','  pp pp  ','   pwp   ','  pp pp  ',' py   yp ',' pp   pp ','pp     pp','p       p'];
@@ -190,18 +193,18 @@ const drifters=[
    return 11;
  },13],
 ];
-// Drifters cross the band between top and bottom one or two at a time, slowly, both directions.
-export function drawDrifters(g,w,top,bottom,t,u=2){
- if(bottom-top<60)return;
+// Each companion hangs halfway between its event's object and the next one down (deepDepth + 170 m)
+// and wanders side to side across the middle of the screen. y follows the depth ruler in draw().
+export function drawDrifters(g,w,h,depth,marker,step,t,u=2){
  g.save();
  drifters.forEach(([event,paint,rows],i)=>{
-   const period=46+i*7,phase=frac(t/period+i/drifters.length);
-   if(phase>.5)return;
-   const right=i%2===0,run=phase/.5,span=w+260,x=right?run*span-200:w+60-run*span;
-   const y=top+(bottom-top)*(.15+.7*hash(i+71))+Math.sin(t*.6+i)*8;
-   g.globalAlpha=.7*Math.min(1,run*8,(1-run)*8);
+   const home=deepDepth(event);if(home===null)return;
+   const y=marker+(home+170-depth)*step/100+Math.sin(t*.6+i)*6;
+   if(y<-rows*u-30||y>h+30)return;
+   const x=w*.5+Math.sin(t*.07+i*2.1)*w*.24-10*u;
+   g.globalAlpha=.75;
    const cols=paint(g,x,y,u,t);
-   g.globalAlpha*=.8;g.font='14px VT323,monospace';g.textAlign='center';g.fillStyle='#86a5ba';
+   g.globalAlpha=.6;g.font='14px VT323,monospace';g.textAlign='center';g.fillStyle='#86a5ba';
    g.fillText(event.toUpperCase(),x+cols*u/2,y+rows*u+14);
  });
  g.restore();
@@ -230,8 +233,8 @@ export function drawBuoy(g,x,water,t,u,label=true){
  if(label){g.save();g.globalAlpha=.7;g.font='14px VT323,monospace';g.textAlign='center';g.fillStyle='#9bc4d8';g.fillText('WATER QUALITY',x+3.5*u,water+16);g.restore()}
 }
 
-// Seafloor details on the shelves: Botany kelp swaying in the shallows, Rocks & Minerals crystals
-// glinting deeper (pyrite, amethyst, quartz). (x,y) is a point on a shelf; dir 1 grows rightward.
+// Seafloor details on the shelves, drawn by draw() only in their own zone: Botany kelp in the sunlit
+// shallows, Rocks & Minerals crystals (pyrite, amethyst, quartz) in the abyss. (x,y): a shelf point.
 export function drawKelp(g,x,y,t,u,height){
  for(let j=0;j<height;j++){
    const sway=Math.sin(t*1.1+x*.01-j*.35)*j*.35;
