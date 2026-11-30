@@ -165,4 +165,44 @@ export const featuredDailies = {
     ["Designer Genes","Name a stage, structure, or factor in transcription or translation."],
     ["Ping Pong Parachute","Name a design parameter, flight measurement, or physics term for a Ping Pong Parachute rocket."],
   ],
+  // 2026-12-12 (planned by scripts/plan-dailies.mjs)
+  20799: [
+    ["Boomilever","Name a structural concept or rule term from Boomilever."],
+    ["Disease Detectives","Name a pathogen (virus, bacterium, parasite, fungus, or prion) that causes human disease."],
+    ["Botany","Name a plant hormone, pigment, or biochemical a botanist studies."],
+    ["Forensics","Name a substance, material, or technique from the Forensics rules."],
+    ["Thermodynamics","Name a thermodynamics law, process, quantity, or scientist from the rules."],
+    ["Rocks & Minerals","Name a mineral habit, physical property, or rock texture from the Rocks and Minerals rules."],
+    ["Wright Stuff","Name a part, trim adjustment, or rule term for a rubber-powered free-flight plane."],
+  ],
+  // 2026-12-13 (planned by scripts/plan-dailies.mjs)
+  20800: [
+    ["Engineering CAD","Name an Onshape feature, CAD tool, or engineering-drawing term."],
+    ["Remote Sensing","Name an Earth-observing satellite, satellite series, or onboard sensor."],
+    ["Water Quality","Name an estuary or marine-ecology concept from Water Quality Part I."],
+    ["Codebusters","Name a cipher, code type, or cryptanalysis technique from Codebusters."],
+    ["Mission Possible","Name an action, machine, or rule term from Mission Possible."],
+    ["Dynamic Planet","Name a freshwater landform, process, or feature from the study of rivers, lakes, and groundwater."],
+    ["Electric Vehicle","Name a component, measurement, or rule term from the Electric Vehicle event."],
+  ],
+  // 2026-12-14 (planned by scripts/plan-dailies.mjs)
+  20801: [
+    ["Protein Modeling","Name an amino acid, structural feature, or influenza term from Protein Modeling."],
+    ["Chemistry Lab","Name an ion you are expected to know for Chemistry Lab."],
+    ["Experimental Design","Name a part of an experiment or report scored on the Experimental Design checklist."],
+    ["Astronomy","Name a type of star, stellar remnant, or stellar explosion."],
+    ["Designer Genes","Name an enzyme, technique, or molecule used in molecular genetics."],
+    ["Circuit Lab","Name a DC circuit idea, component, or pioneer from Circuit Lab."],
+    ["Anatomy & Physiology","Name a disease or disorder of the respiratory, digestive, or immune system."],
+  ],
+  // 2026-12-15 (planned by scripts/plan-dailies.mjs)
+  20802: [
+    ["Ping Pong Parachute","Name a part, measurement, or rule term from Ping Pong Parachute."],
+    ["Wright Stuff","Name a material, tool, or part used to build or fly a rubber-powered model plane."],
+    ["Botany","Name a plant tissue, structure, or process a botanist studies."],
+    ["Disease Detectives","Name an epidemiology term, measure, or study design."],
+    ["Hovercraft","Name a physics concept, part, or rule term from the Hovercraft event."],
+    ["Boomilever","Name a wood, adhesive, or joint used to build a Boomilever."],
+    ["Thermodynamics","Name a material or design feature for a heat-collecting device."],
+  ],
 };

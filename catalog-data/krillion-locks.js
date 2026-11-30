@@ -11,6 +11,7 @@ export const krillionLocks = {
   "Name a design parameter, flight measurement, or physics term for a Ping Pong Parachute rocket.": "weathercocking",
   "Name a digital logic gate, circuit, or concept.": "Marquand diagram",
   "Name a digital logic gate, circuit, or concept.\nInclude the letter R.": "Marquand diagram",
+  "Name a digital logic gate, circuit, or concept.\nInclude the letter V.": "74x833 (8-bit to 9-bit bus transceiver with parity register)",
   "Name a disease or disorder of the respiratory, digestive, or immune system.": "Job’s syndrome",
   "Name a freshwater landform, process, or feature from the study of rivers, lakes, and groundwater.": "yazoo stream",
   "Name a freshwater landform, process, or feature from the study of rivers, lakes, and groundwater.\nInclude the letter E.": "yazoo stream",
