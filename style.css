@@ -244,10 +244,12 @@ body:has(.diveScreen) #tools{display:block;margin-top:50px}body:has(.diveScreen)
 
 /* Reveal: the answer sinks deeper the rarer it is before the card appears. */
 /* The answer lands on the depth marker (42% of the viewport, where draw() puts the pink tick) and
-   holds while the tier lines scroll past; timings match DROP/SINK/HOLD in game.js (1.51 s total). */
-.sinkingGuess{top:42%;transform:translate(-50%,-50%);z-index:3;animation:sinkToTier 1.51s linear both}
-@keyframes sinkToTier{0%{opacity:0;top:16%;animation-timing-function:cubic-bezier(.3,0,.6,1)}17%{opacity:1;top:42%}86%{opacity:1;top:42%}100%{opacity:0;top:42%}}
-.sinkingGuess+.revealStage .revealCard,.sinkingGuess~.revealStage .revealCard{animation-delay:1.3s;animation-fill-mode:both}
+   holds while the tier lines scroll past. Its drop matches DROP in game.js; it fades at --fade, and
+   the card arrives at --land, both set on .diveScreen from DROP, SINK and HOLD. */
+.sinkingGuess{top:42%;transform:translate(-50%,-50%);z-index:3;animation:guessDrop .26s cubic-bezier(.3,0,.6,1) both,guessFade .25s linear var(--fade,1.26s) forwards}
+@keyframes guessDrop{from{opacity:0;top:16%}to{opacity:1;top:42%}}
+@keyframes guessFade{to{opacity:0}}
+.sinkingGuess+.revealStage .revealCard,.sinkingGuess~.revealStage .revealCard{animation-delay:var(--land,1.3s);animation-fill-mode:both}
 .catchLine{margin:6px 0 0;font-size:14px;color:var(--rarity);opacity:.9}
 .catchFact{margin:14px auto 0;max-width:440px;padding:10px 14px;border-left:3px solid #ffe588;background:#101b2c;box-shadow:0 0 0 1px #ffe58826;text-align:left;font-size:14px;line-height:1.45;color:#dfe8f3}
 .catchFact b{display:block;margin-bottom:4px;font:15px/1.3 VT323,monospace;letter-spacing:.16em;color:#ffe588;text-transform:uppercase}
@@ -373,11 +375,11 @@ body.keyboard .diveScreen.playing .promptCard{animation-name:cardSway,cardFloat}
 
 /* Reveal: the tier name pops in and glows, the catch mark spins in. Delays match the sinking answer. */
 .revealCard h1{animation:tierPop .6s cubic-bezier(.2,1.6,.4,1) both,tierGlow 1.4s ease-in-out .6s infinite}
-.sinkingGuess~.revealStage .revealCard h1{animation-delay:1.3s,1.9s}
+.sinkingGuess~.revealStage .revealCard h1{animation-delay:var(--land,1.3s),calc(var(--land,1.3s) + .6s)}
 @keyframes tierPop{from{transform:scale(.2) rotate(-8deg);opacity:0;letter-spacing:.6em}}
 @keyframes tierGlow{50%{text-shadow:0 0 18px var(--rarity),0 0 40px var(--rarity)}}
 .catchMark span{animation:markSpin .8s cubic-bezier(.2,1.5,.4,1) both,catchBob 1s ease-in-out .8s infinite alternate}
-.sinkingGuess~.revealStage .catchMark span{animation-delay:1.3s,2.1s}
+.sinkingGuess~.revealStage .catchMark span{animation-delay:var(--land,1.3s),calc(var(--land,1.3s) + .8s)}
 @keyframes markSpin{from{transform:rotate(-540deg) scale(0)}}
 .catchDistance{animation:floaty 1.6s ease-in-out infinite}
 .sinkingGuess{box-shadow:0 0 18px var(--rarity);border:1px solid var(--rarity)}

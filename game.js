@@ -285,7 +285,10 @@ async function submit(answer){
  // Answers accepted by the AI judge (not on the list) say so, since no editor rated them.
  const outcome=meters?tierNames[verdict.points]+(verdict.judged?' · AI-checked':''):verdict.status==='unverified'?'Could not verify':answer?'Not accepted':Date.now()>=deadline?'Time’s up':'Round skipped';
  const examples=verdict.examples.map(escapeText).join(' · ');
- app.innerHTML=`<section class="diveScreen" style="--rarity:${tierColors[verdict.points]}">${diveHud()}
+ // The sink takes longer the farther it goes (about 1.7 s for 100 m, 3.5 s for 1,000 m), so the event
+ // objects passing by can be seen. --land and --fade time the sinking answer and the card to it.
+ const DROP=260, SINK=1500+meters*2, HOLD=400;
+ app.innerHTML=`<section class="diveScreen" style="--rarity:${tierColors[verdict.points]};--land:${(DROP+SINK)/1000}s;--fade:${(DROP+SINK+HOLD-250)/1000}s">${diveHud()}
    ${meters?`<div class="sinkingGuess" aria-hidden="true">${escapeText(answer)}</div>`:''}
    <div class="revealStage"><div class="revealCard" role="status">
      <div class="catchMark" aria-hidden="true"><span>${({10:'✧',15:'✶',30:'🐟',60:'🪸',85:'🐙',100:'🦐'})[verdict.points]||'◇'}</span><i></i><i></i><i></i></div>
@@ -306,11 +309,11 @@ async function submit(answer){
  // line is drawn at its depth below the starting point, so the line that comes to rest under the
  // answer is the tier it earned. Lines stay up briefly after the descent, until the answer fades.
  const began=performance.now(), previous=score-meters, completedRound=round;
- const DROP=260, SINK=950, HOLD=300;
  function descendFrame(now){
    if(state!=='reveal'||dive!==activeDive||round!==completedRound)return;
    const elapsed=now-began, progress=Math.min(1,Math.max(0,(elapsed-DROP)/SINK));
-   const eased=progress<.5?4*progress**3:1-(-2*progress+2)**3/2;
+   // Gentle ease in and out, so the middle of the sink isn't a blur.
+   const eased=(1-Math.cos(Math.PI*progress))/2;
    const depth=Math.round(previous+meters*eased);
    app.querySelector('.gauge b').textContent=depth.toLocaleString()+' m';
    const showLines=elapsed<DROP+SINK+HOLD;
