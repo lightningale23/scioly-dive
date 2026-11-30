@@ -202,9 +202,6 @@ header button{background:#0b1526bf}
 @keyframes promptArrival{from{opacity:0;transform:translateY(-14px)}to{opacity:1;transform:translateY(0)}}
 .guessFeedback strong{color:#5ae6ef}.guessFeedback small{display:block;font-size:.85em;color:#a7bed4}.guessFeedback.miss{border-color:#c05b7d;animation:missNudge .25s ease-out}
 @keyframes missNudge{25%{margin-left:-4px}75%{margin-left:4px}}
-.seaLife{position:fixed;inset:0;pointer-events:none;overflow:hidden}.seaLife i{position:absolute;left:6%;top:58%;height:7px;width:17px;opacity:.4;background:#547f92;clip-path:polygon(0 0,27% 33%,45% 5%,75% 5%,100% 50%,75% 95%,45% 95%,27% 67%,0 100%);animation:shoal 14s linear infinite alternate}
-.seaLife i:nth-child(2){top:60%;left:9%;animation-delay:-3s}.seaLife i:nth-child(3){top:57%;left:13%;animation-delay:-7s}
-@keyframes shoal{to{transform:translate(23vw,-3vh)}}
 .catchMark{position:relative;width:80px;margin:auto}.catchMark span{display:inline-block;font-size:38px;animation:catchBob 2s ease-in-out infinite alternate}
 .catchMark i{position:absolute;width:6px;height:6px;border:1px solid var(--rarity);border-radius:50%;left:53%;top:20%;animation:rise 1.8s linear infinite}
 .catchMark i:nth-of-type(2){left:33%;animation-delay:-.6s}.catchMark i:nth-of-type(3){left:72%;animation-delay:-1.2s}
@@ -219,7 +216,7 @@ body:has(.diveScreen) #tools{display:block;margin-top:50px}body:has(.diveScreen)
 .axisLabels{font-size:10px;margin:6px 0}.logChart{height:150px;display:flex;padding:0 12px;margin:15px 0 50px;background:repeating-linear-gradient(to bottom,#34516980 0 1px,transparent 1px 25%);border-bottom:1px solid #34516980}
 .logCast{flex:1;position:relative}.logCast i{position:absolute;left:50%;height:var(--drop);border-left:1px solid var(--ink)}.logCast i::after{content:"";position:absolute;bottom:-3px;left:-3px;width:5px;height:5px;border-radius:50%;background:var(--ink);box-shadow:0 0 8px var(--ink)}.logCast small{position:absolute;top:104%;width:100%;text-align:center;color:#a7b8c9}
 .bearings{padding:0;list-style:none}.bearings li{display:flex;gap:22px;border-top:1px solid #203249;padding:9px;color:#9aa9bb}.bearings li small{width:65px}.bearings .earned{color:#ff9cbb;background:#192038}.reportActions{margin:20px 0}.reportActions button:first-child{flex:1}.report .chip{color:#bcd5e2}.report #shareStatus{overflow-wrap:anywhere}
-@media(prefers-reduced-motion:reduce){.seaLife i,.catchMark span,.catchMark i,.promptStage,.guessFeedback.miss{animation:none}}
+@media(prefers-reduced-motion:reduce){.catchMark span,.catchMark i,.promptStage,.guessFeedback.miss{animation:none}}
 .answerDock #clock{border:0;background:radial-gradient(circle,#0b1b2a 58%,transparent 60%),conic-gradient(var(--cyan) var(--remaining,100%),#243c50 0);box-shadow:0 0 0 3px #122330}
 .urgent .answerDock #clock{background:radial-gradient(circle,#211522 58%,transparent 60%),conic-gradient(#ff719e var(--remaining),#602c42 0)}
 .logChart{position:relative;margin-left:24px}.chartTicks{position:absolute;right:calc(100% + 6px);height:100%;display:flex;flex-direction:column;justify-content:space-between;font:9px/1 monospace;color:#8799af}
@@ -285,7 +282,6 @@ body.keyboard:has(.diveScreen) main{min-height:0;height:100%}
 body.keyboard .diveScreen{min-height:0;height:var(--visible,100svh);gap:8px;padding-top:10px;padding-bottom:8px}
 body.keyboard .promptStage{min-height:0;overflow:auto;padding:4px 0 6px;align-content:start;animation:none}
 body.keyboard .promptCard{padding:14px 16px}body.keyboard .promptCard small{margin-top:8px}
-body.keyboard .seaLife{display:none}
 body.tight .diveHud{display:none}body.tight .diveScreen{gap:4px;padding-top:6px;padding-bottom:6px}body.tight .promptStage{padding:0}
 body.tight .promptCard{padding:8px 14px}body.tight .promptCard .event{font-size:12px}body.tight .promptCard h1{font-size:21px;margin-top:4px}body.tight .promptCard small{display:none}
 .guessFeedback b{color:var(--cyan);margin-left:4px}
@@ -295,8 +291,6 @@ body.keyboard #tools{display:none}
 /* Party layer: nearly everything moves. Particles and the bubble field come from fx.js. Decorative
    motion stops under reduced motion and when Party effects is off in Settings (body.calm); the
    plunge, the prompt card's 3 s arrival and the ascent behind the results are part of the game. */
-@property --spin{syntax:'<angle>';inherits:false;initial-value:0deg}
-@keyframes spin{to{--spin:360deg}}
 @keyframes wiggle{25%{transform:rotate(-4deg) scale(1.06)}75%{transform:rotate(4deg) scale(1.06)}}
 @keyframes floaty{0%,100%{transform:translateY(0)}50%{transform:translateY(-4px)}}
 @keyframes slideIn{from{opacity:0;transform:translateX(-28px)}to{opacity:1;transform:none}}
@@ -304,15 +298,11 @@ body.keyboard #tools{display:none}
 
 .bubbleField{position:fixed;inset:0;pointer-events:none;overflow:hidden}
 body.surface .bubbleField{top:var(--water)}
-.bubbleField i{position:absolute;left:var(--x);bottom:-30px;width:var(--s);height:var(--s);border-radius:50%;border:1.5px solid #bfe8ff88;background:radial-gradient(circle at 32% 30%,#ffffffcc 0 14%,#bfe8ff1c 18%,transparent 62%);animation:bubbleUp var(--d) linear var(--delay) infinite,bubbleSway var(--w) ease-in-out var(--delay) infinite alternate}
+.bubbleField i{position:absolute;display:grid;place-items:center;font:11px/1 monospace;font-style:normal;color:#cdefffb3;left:var(--x);bottom:-30px;width:var(--s);height:var(--s);border-radius:50%;border:1.5px solid #bfe8ff88;background:radial-gradient(circle at 32% 30%,#ffffffcc 0 14%,#bfe8ff1c 18%,transparent 62%);animation:bubbleUp var(--d) linear var(--delay) infinite,bubbleSway var(--w) ease-in-out var(--delay) infinite alternate}
+.bubbleField .ion{width:auto;height:auto;min-width:38px;min-height:38px;padding:6px;font-size:13px;color:#e8f6ff;text-shadow:0 0 6px #4de3ff;border-color:#bfe8ffb3;background:radial-gradient(circle at 18% 16%,#ffffffcc 0 6%,#bfe8ff1a 9%,transparent 70%)}
 @keyframes bubbleUp{from{translate:0 0}to{translate:0 calc(-100vh - 60px)}}
 @keyframes bubbleSway{from{transform:translateX(calc(var(--sway)*-1))}to{transform:translateX(var(--sway))}}
 
-.marquee{position:fixed;z-index:3;top:0;left:0;right:0;height:16px;display:flex;overflow:hidden;white-space:nowrap;pointer-events:none;font-size:13px;line-height:16px;letter-spacing:.18em;color:#ffe588;background:linear-gradient(90deg,#ff5d8f2e,#4de3ff2e,#c1a2ff2e,#ff5d8f2e) 0 0/300% 100%;animation:marqueeTint 8s linear infinite}
-.marquee span{flex:none;animation:marquee 70s linear infinite}
-@keyframes marquee{to{transform:translateX(-100%)}}
-@keyframes marqueeTint{to{background-position:300% 0}}
-body.keyboard .marquee{display:none}
 
 .fxLayer{position:fixed;inset:0;z-index:8;pointer-events:none;overflow:hidden}
 .fxLayer i{position:absolute;display:block;font-style:normal;line-height:1}
@@ -331,27 +321,12 @@ body.keyboard .marquee{display:none}
 body.shaking #app>*,body.shaking #scene{animation:shake .6s linear}
 @keyframes shake{10%,50%,90%{translate:calc(var(--shake)*-1) calc(var(--shake)*.6)}30%,70%{translate:var(--shake) calc(var(--shake)*-.6)}100%{translate:0 0}}
 
-/* Home: a bobbing rainbow wordmark, shimmering title, a spinning-rimmed start button. */
-.wordmark{animation:chroma 2.2s steps(1) infinite}
-@keyframes chroma{0%{text-shadow:-4px 3px var(--pink),4px -3px var(--cyan)}30%{text-shadow:-7px 2px var(--pink),6px -3px var(--cyan),0 0 26px #ffe58855}55%{text-shadow:-3px 4px var(--pink),3px -2px var(--cyan)}80%{text-shadow:-5px -2px #ffe588,5px 3px var(--cyan),0 0 30px #ff5d8f66}}
-.wordmark.wavy span{display:inline-block;animation:letterBob 1.7s ease-in-out infinite,letterTint 3.4s linear infinite;animation-delay:calc(var(--i)*-.14s),calc(var(--i)*-.28s)}
-@keyframes letterBob{0%,100%{transform:translateY(0) rotate(0)}25%{transform:translateY(-12%) rotate(-6deg)}75%{transform:translateY(7%) rotate(5deg)}}
-@keyframes letterTint{0%,100%{color:#e8f1ff}25%{color:#ffe588}50%{color:#8ef0ff}75%{color:#ffb8d0}}
-.hero h2{background:linear-gradient(90deg,#28b7d4 0 34%,#ffffff 44%,#ff8cb1 50%,#ffe588 55%,#28b7d4 64%) 0 0/260% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:shimmer 2.6s linear infinite}
-@keyframes shimmer{from{background-position:120% 0}to{background-position:-160% 0}}
-.hero .diveDate{animation:datePulse 1.6s ease-in-out infinite}
-@keyframes datePulse{50%{color:#7fd6ff;text-shadow:0 0 12px #4de3ff}}
-.start{position:relative;isolation:isolate;box-shadow:0 8px 24px #ff5d8f44;animation:startPulse 1.2s ease-in-out infinite}
-.start::before{content:'';position:absolute;inset:-5px;z-index:-2;background:conic-gradient(from var(--spin),#ff5d8f,#ffe588,#4de3ff,#c1a2ff,#7ee8a2,#ff5d8f);animation:spin 2.2s linear infinite}
-.start::after{content:'';position:absolute;inset:0;z-index:-1;background:var(--panel)}
-.start:hover::after{background:#1b3556}
-@keyframes startPulse{0%,100%{transform:scale(1)}50%{transform:scale(1.035)}}
+/* Home: arrows hop on the start button, which breathes a soft cyan glow. */
+.start{animation:startGlow 1.8s ease-in-out infinite}
+@keyframes startGlow{50%{box-shadow:var(--rim),0 0 22px #4de3ff66}}
 .hop{display:inline-block;animation:hop .5s ease-in-out infinite alternate}.hop+.hop,.start .hop:last-child{animation-delay:-.25s}
 @keyframes hop{from{transform:translateY(-4px)}to{transform:translateY(5px);color:#ffe588}}
 .launchNote{transition:opacity .28s,transform .28s}.launchNote.swap{opacity:0;transform:translateX(22px)}
-.depthLabel{animation:datePulse 2.2s ease-in-out infinite}
-.partyLink span{display:inline-block;animation:puff 1.4s ease-in-out infinite}
-@keyframes puff{0%,100%{transform:scale(1) rotate(0)}40%{transform:scale(1.3) rotate(-12deg)}60%{transform:scale(1.25) rotate(10deg)}}
 .chip{display:inline-block;animation:floaty 2.4s ease-in-out infinite}
 li:nth-child(2) .chip,.reportActions .chip:nth-child(2){animation-delay:-.8s}li:nth-child(3) .chip,.reportActions .chip:nth-child(3){animation-delay:-1.6s}
 header button{animation:floaty 2.8s ease-in-out infinite}#tools button:nth-child(2){animation-delay:-.9s}#tools button:nth-child(3){animation-delay:-1.8s}
@@ -363,14 +338,13 @@ dialog[open]{animation:dialogPop .35s cubic-bezier(.2,1.5,.4,1)}
 @keyframes dialogPop{from{transform:scale(.7) rotate(-3deg);opacity:0}}
 dialog .tile span{display:inline-block;animation:floaty 2s ease-in-out infinite}
 .packs .card .art{animation:floaty 3s ease-in-out infinite}.packs .card{transition:transform .2s}.packs .card:hover{transform:rotate(-1deg) scale(1.02)}
-.partyFish{animation:puff 1.8s ease-in-out infinite}.crew li span{display:inline-block;animation:floaty 1.6s ease-in-out infinite}.crew li:nth-child(odd) span{animation-delay:-.8s}
 .sigil{animation:sigilSpin 5s linear infinite}
 @keyframes sigilSpin{to{transform:rotate(-360deg)}}
 
 /* Dive: the prompt card sinks into place over the whole 3 s arrival (game.js, arrival), swaying
    like it is settling through water and landing with a thump as the clock starts. */
 .promptStage{animation:none}
-.diveScreen.playing .promptCard{position:relative;border:2px solid transparent;background:linear-gradient(#111e31f4,#111e31f4) padding-box,conic-gradient(from var(--spin),#ff5d8f,#ffe588,#4de3ff,#c1a2ff,#ff5d8f) border-box;animation:cardDive 3s both,cardFloat 3.2s ease-in-out 3s infinite,spin 3.5s linear infinite}
+.diveScreen.playing .promptCard{position:relative;animation:cardDive 3s both,cardFloat 3.2s ease-in-out 3s infinite}
 @keyframes cardDive{
  0%{transform:translateY(-75vh) rotate(-9deg) scale(.86);opacity:0;animation-timing-function:ease-out}
  6%{opacity:1}
@@ -383,21 +357,12 @@ dialog .tile span{display:inline-block;animation:floaty 2s ease-in-out infinite}
 @keyframes cardFloat{0%,100%{transform:translateY(0) rotate(0)}50%{transform:translateY(-5px) rotate(.4deg)}}
 .diveScreen.playing .promptCard h1{animation:none}
 .arrivalNotice{animation:floaty 1s ease-in-out infinite}
-.seaLife i{--fish:#547f92}
-.seaLife i:nth-child(1){background:#ffd166;opacity:.55}
-.seaLife i:nth-child(4){top:30%;left:70%;background:#ff709f;scale:-1 1;animation-duration:11s}
-.seaLife i:nth-child(5){top:34%;left:74%;background:#ff709f;scale:-1 1;animation-duration:11s;animation-delay:-4s}
-.seaLife i:nth-child(6){top:78%;left:20%;background:#4de3ff;width:24px;height:10px;animation-duration:9s}
-.seaLife i:nth-child(7){top:82%;left:60%;background:#c1a2ff;scale:-1 1;animation-duration:16s}
-.seaLife i:nth-child(8){top:22%;left:10%;background:#7ee8a2;animation-duration:13s;animation-delay:-6s}
-.seaLife i:nth-child(9){top:66%;left:85%;background:#ff9f1c;scale:-1.3 1.3;animation-duration:12s}
-.seaLife i:nth-child(10){top:46%;left:4%;background:#ffe588;animation-duration:10s;animation-delay:-2s}
 .gauge{animation:gaugeGlow 2.2s ease-in-out infinite}.gauge:last-child{animation-delay:-1.1s}
 @keyframes gaugeGlow{50%{box-shadow:0 0 14px #4de3ff55;border-top-color:#4de3ff}}
 .gauge.rolling b{animation:roll .09s steps(2) infinite;color:#ffe588}
 @keyframes roll{50%{transform:translateY(-2px)}}
 .roundTrack .current{animation:pip .45s ease-in-out infinite alternate}
-@keyframes pip{from{transform:scale(1);background:#ff5d8f}to{transform:scale(1.5);background:#ffe588}}
+@keyframes pip{to{transform:scale(1.4)}}
 .answerDock #clock.pop{animation:clockPop .35s cubic-bezier(.2,1.6,.4,1)}
 @keyframes clockPop{from{transform:scale(1.45);color:#ffe588}}
 .urgent .answerDock #clock{animation:urgentShake .22s linear infinite}
@@ -424,11 +389,9 @@ dialog .tile span{display:inline-block;animation:floaty 2s ease-in-out infinite}
 /* Results: the report floats over the sea while the sub climbs back up behind it. */
 .report.diveResults{width:min(560px,calc(100% - 20px));margin:clamp(40px,8vh,90px) auto 60px;padding:26px clamp(14px,4vw,30px) 36px;background:#060c18c4;border:2px solid #1d3352;box-shadow:0 0 0 3px #050a14,0 18px 60px #000a,0 0 40px #4de3ff1f;animation:reportRise .9s cubic-bezier(.2,1.25,.4,1) both}
 @keyframes reportRise{from{transform:translateY(80px) scale(.94);opacity:0}}
-.reportHead b{animation:chroma 2.2s steps(1) infinite}
 .medal i{animation:medalSpin 1.4s cubic-bezier(.2,.9,.3,1) .3s both,medalSwing 2.2s ease-in-out 1.7s infinite}
 @keyframes medalSpin{from{transform:rotateY(1080deg) scale(.1)}}
 @keyframes medalSwing{0%,100%{transform:rotate(-8deg)}50%{transform:rotate(8deg)}}
-.medal span{animation:datePulse 1.4s ease-in-out infinite}
 .localScores i{transform-origin:bottom;animation:barGrow .7s cubic-bezier(.2,1.5,.4,1) both;animation-delay:calc(.4s + var(--n,0)*.05s)}
 @keyframes barGrow{from{transform:scaleY(0)}}
 .localScores b{animation:markerBlink .7s steps(2) infinite}
@@ -450,8 +413,8 @@ dialog .tile span{display:inline-block;animation:floaty 2s ease-in-out infinite}
 @keyframes surfacedPop{from{transform:scale(1.6) rotate(-6deg)}}
 @keyframes fadeAway{to{opacity:0;transform:translateY(-20px)}}
 
-body.calm .wordmark,body.calm .wordmark span,body.calm .hero h2,body.calm .hero .diveDate,body.calm .depthLabel,body.calm .start,body.calm .start::before,body.calm .hop,body.calm .chip,body.calm header button,body.calm .partyLink span,body.calm .scan::after,body.calm dialog .tile span,body.calm .packs .card .art,body.calm .partyFish,body.calm .crew li span,body.calm .sigil,body.calm .arrivalNotice,body.calm .gauge,body.calm .roundTrack .current,body.calm .inputMeter .answer:focus,body.calm .diveSubmit,body.calm .descend,body.calm .catchDistance,body.calm .reportHead b,body.calm .medal span,body.calm .localScores b,body.calm .logCast i::after,body.calm .bearings .earned,body.calm .urgent .answerDock #clock{animation:none}
-body.calm .bubbleField,body.calm .marquee,body.calm .fxLayer{display:none}
+body.calm .start,body.calm .hop,body.calm .chip,body.calm header button,body.calm .scan::after,body.calm dialog .tile span,body.calm .packs .card .art,body.calm .sigil,body.calm .arrivalNotice,body.calm .gauge,body.calm .roundTrack .current,body.calm .inputMeter .answer:focus,body.calm .diveSubmit,body.calm .descend,body.calm .catchDistance,body.calm .localScores b,body.calm .logCast i::after,body.calm .bearings .earned,body.calm .urgent .answerDock #clock{animation:none}
+body.calm .bubbleField,body.calm .fxLayer{display:none}
 body.calm .diveScreen.playing .promptCard{animation:cardDive 3s both}
-@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}.bubbleField,.marquee,.fxLayer,.ascentGauge,.scan::after{display:none}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}.bubbleField,.fxLayer,.ascentGauge,.scan::after{display:none}}
 @media(max-width:540px){.report.diveResults{margin-top:78px}.ascentGauge{top:22px;padding:4px 10px}.ascentGauge b{font-size:20px}}

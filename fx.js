@@ -1,5 +1,5 @@
 // Screen-space party effects layered over the game: confetti bursts, floating score text, screen shake,
-// flashes, emoji rain, a field of rising bubbles, a cursor bubble trail and a scrolling marquee.
+// flashes, emoji rain, a field of rising bubbles (some labeled with ions and gases) and a cursor bubble trail.
 // All of it is decoration (aria-hidden, no pointer events). It is skipped under reduced motion, and
 // when the player turns Party effects off in Settings (body.calm also stills the CSS extras).
 const reduced=matchMedia('(prefers-reduced-motion: reduce)');
@@ -25,7 +25,7 @@ function spawn(cls,x,y,vars,text,life=1800){
  parent.append(el);
  setTimeout(()=>el.remove(),life);
 }
-const party=['#ff5d8f','#4de3ff','#ffe588','#c1a2ff','#7ee8a2','#ff9f1c'];
+const party=['#ff5d8f','#4de3ff','#ffe588','#c1a2ff'];
 
 // Confetti (and optional emoji) thrown out from (x,y). power scales distance; count the number of bits.
 export function burst(x,y,{colors=party,count=30,power=1,emoji=null}={}){
@@ -58,17 +58,17 @@ export function shake(level=1){
  setTimeout(()=>root.classList.remove('shaking'),650);
 }
 
-const marquee='🦐 RARER ANSWERS SINK DEEPER ✦ 🐙 SEVEN EVENTS · TWENTY-FIVE SECONDS EACH ✦ 🪸 HUNT FOR THE ONE IN A KRILLION ✦ 🐡 DEEP CUTS GLOW IN THE DARK ✦ 🐠 STUDY THE RULES, SINK THE DEEPEST ✦ 🪼 NEW DIVE EVERY MIDNIGHT PACIFIC ✦ 🐋 ';
-// The always-on layers: rising bubbles behind the page, the marquee strip, and the cursor trail.
+// Dissolved species a Water Quality or Chemistry Lab competitor would know, written on some bubbles.
+const species=['O₂','CO₂','H₂O','NO₃⁻','PO₄³⁻','Na⁺','Cl⁻','Ca²⁺','HCO₃⁻','NH₄⁺','Mg²⁺','SO₄²⁻'];
+// The always-on layers: rising bubbles behind the page (some carrying a formula) and the cursor trail.
 export function startAmbient(){
  const field=document.createElement('div');
  field.className='bubbleField';field.setAttribute('aria-hidden','true');
- field.innerHTML=Array.from({length:30},(_,i)=>`<i style="--x:${rand(0,100).toFixed(1)}%;--s:${rand(4,18).toFixed(0)}px;--d:${rand(7,17).toFixed(1)}s;--delay:${(-rand(0,17)).toFixed(1)}s;--sway:${rand(8,30).toFixed(0)}px;--w:${rand(1.6,3.4).toFixed(1)}s"></i>`).join('');
+ field.innerHTML=Array.from({length:18},(_,i)=>{
+   const label=i%3===0?species[i/3%species.length]:'';
+   return `<i class="${label?'ion':''}" style="--x:${rand(2,95).toFixed(1)}%;--s:${label?'auto':rand(4,14).toFixed(0)+'px'};--d:${rand(12,22).toFixed(1)}s;--delay:${(-rand(0,22)).toFixed(1)}s;--sway:${rand(6,20).toFixed(0)}px;--w:${rand(2,3.6).toFixed(1)}s">${label}</i>`;
+ }).join('');
  document.querySelector('#scene').after(field);
- const strip=document.createElement('div');
- strip.className='marquee';strip.setAttribute('aria-hidden','true');
- strip.innerHTML='<span>'+marquee.repeat(3)+'</span><span>'+marquee.repeat(3)+'</span>';
- document.body.append(strip);
  let last=0;
  addEventListener('pointermove',e=>{
    if(e.pointerType!=='mouse'||!fxOn())return;

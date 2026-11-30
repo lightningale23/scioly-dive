@@ -4,7 +4,7 @@ import {events,packs} from './client-catalog.js';
 import {dailyOnly,modeAllowed} from './features.js';
 import {dailyDay,dailyStart,playDay} from './daily-clock.js';
 import {drawDeepObjects,drawSkyObjects,drawKrill} from './scene-art.js';
-import {drawSwimmers,drawSchools,drawJellies,drawWhale,drawGulls,drawSplash,splashWave,drawBubble,drawUnderLight,drawStreaks,drawLeaper,drawVents} from './scene-fx.js';
+import {drawMolecules,drawSonar,drawSplash,splashWave,drawBubble,drawUnderLight,drawStreaks,drawVents} from './scene-fx.js';
 import {fxOn,setFx,burst,bubbles,floatText,flash,rain,shake,startAmbient} from './fx.js';
 
 // Initialize Vercel Web Analytics
@@ -104,7 +104,7 @@ function home(){
    app.innerHTML=partyPreview();
  }else{
    const completed=!endless&&read('daily-'+day,null);
-   app.innerHTML='<section class="hero"><h1 class="wordmark wavy" aria-label="SCIOKRILLION">'+[...'SCIOKRILLION'].map((letter,i)=>'<span aria-hidden="true" style="--i:'+i+'">'+letter+'</span>').join('')+'</h1><h2>'+(endless?'THE ENDLESS DIVE':'THE DAILY DIVE')+'</h2>'+(endless?'':'<p class="diveDate">'+escapeText(diveDate(day).toUpperCase())+'</p>')+'<p>7 events · 25 seconds each · rarer answers sink deeper</p></section><section class="launch"><div class="disclosure">'+(endless?button('OPEN THE DIVE LOG ∞','log','logToggle'):'<details class="inlineHelp"><summary>HOW TO PLAY</summary><div class="helpCard"><p>'+help+'</p><ol class="helpSteps"><li>Read the event prompt.</li><li>Type one answer or skip the round.</li><li>Review examples and continue your descent.</li></ol></div></details>')+'<span class="depthLabel">0m · SURFACE ZONE</span></div><div class="launchNote">'+oceanFacts[0]+'</div>'+(!endless&&!dailyOnly?'<a class="partyLink" href="'+sitePath('/party')+'"><span role="img" aria-label="Pufferfish">🐡</span> PUFFER PARTY <small>PREVIEW</small></a>':'')+button(completed?'VIEW TODAY’S RESULTS':'<span class="hop">▼</span> BEGIN DESCENT <span class="hop">▼</span>',completed?'today-results':'start','action start')+(completed?countdown():'')+'<div class="foot"><span>'+(endless?'ENDLESS PRACTICE':'2027 RULES · DIVISION C · GRADES 9\u201312')+'</span>'+(dailyOnly?'':'<ul class="links" aria-label="Practice modes"><li>'+chip('/archive','ARCHIVE ⟲')+'</li>'+(endless?'<li>'+chip('/','TODAY’S DIVE')+'</li>':'<li>'+chip('/packs','THEMED PACKS')+'</li><li>'+chip('/unlimited/classic','UNLIMITED ∞')+'</li>')+'</ul>')+'</div></section>';
+   app.innerHTML='<section class="hero"><h1 class="wordmark">SCIOKRILLION</h1><h2>'+(endless?'THE ENDLESS DIVE':'THE DAILY DIVE')+'</h2>'+(endless?'':'<p class="diveDate">'+escapeText(diveDate(day).toUpperCase())+'</p>')+'<p>7 events · 25 seconds each · rarer answers sink deeper</p></section><section class="launch"><div class="disclosure">'+(endless?button('OPEN THE DIVE LOG ∞','log','logToggle'):'<details class="inlineHelp"><summary>HOW TO PLAY</summary><div class="helpCard"><p>'+help+'</p><ol class="helpSteps"><li>Read the event prompt.</li><li>Type one answer or skip the round.</li><li>Review examples and continue your descent.</li></ol></div></details>')+'<span class="depthLabel">0m · SURFACE ZONE</span></div><div class="launchNote">'+oceanFacts[0]+'</div>'+(!endless&&!dailyOnly?'<a class="partyLink" href="'+sitePath('/party')+'"><span role="img" aria-label="Pufferfish">🐡</span> PUFFER PARTY <small>PREVIEW</small></a>':'')+button(completed?'VIEW TODAY’S RESULTS':'<span class="hop">▼</span> BEGIN DESCENT <span class="hop">▼</span>',completed?'today-results':'start','action start')+(completed?countdown():'')+'<div class="foot"><span>'+(endless?'ENDLESS PRACTICE':'2027 RULES · DIVISION C · GRADES 9\u201312')+'</span>'+(dailyOnly?'':'<ul class="links" aria-label="Practice modes"><li>'+chip('/archive','ARCHIVE ⟲')+'</li>'+(endless?'<li>'+chip('/','TODAY’S DIVE')+'</li>':'<li>'+chip('/packs','THEMED PACKS')+'</li><li>'+chip('/unlimited/classic','UNLIMITED ∞')+'</li>')+'</ul>')+'</div></section>';
    // The note under the waterline cycles through ocean facts.
    const note=app.querySelector('.launchNote');let fact=0;
    clearInterval(factTimer);
@@ -169,7 +169,6 @@ function play(){
  const {event,prompt}=session[round];
  const [question,wordRule]=prompt.split('\n');
  app.innerHTML=`<section class="diveScreen playing">${diveHud()}
-   <div class="seaLife" aria-hidden="true">${"<i></i>".repeat(10)}</div>
    <div class="promptStage"><article class="promptCard"><p class="event">EVENT ${round+1} OF 7 · ${event} ${typeBadge(event)}</p><h1>${question}</h1>
    ${wordRule?`<p class="wordRule">${wordRule}</p>`:''}<small>▼ rarer answers sink deeper ▼</small></article></div>
    <span class="srOnly timeWarning" aria-live="polite"></span>
@@ -329,11 +328,10 @@ async function submit(answer){
    if(!mark)return;
    const x=mark.left+mark.width/2,y=mark.top+mark.height/2,color=tierColors[pts]||tierColors[0];
    if(!meters){bubbles(x,y,8,24);return}
-   burst(x,y,{colors:[color,'#ffffff',color,'#ff5d8f','#4de3ff'],count:{10:16,15:20,30:28,60:44,85:70,100:130}[pts],power:pts>=85?1.6:pts>=60?1.25:1,emoji:pts>=60?['🫧','✨',pts===100?'🦐':'🐙']:null});
+   burst(x,y,{colors:[color,'#ffffff',color],count:{10:10,15:12,30:16,60:26,85:40,100:70}[pts],power:pts>=85?1.4:1,emoji:pts>=30?{30:['🧪'],60:['🧪','⚗️'],85:['🔬','🧬'],100:['⚛️','🦐','🔭']}[pts]:null});
    floatText('+'+pts,x,y-20,color);
-   if(pts>=60)shake(pts===100?4:pts===85?2:1);
-   if(pts===100){flash('#ffe588');rain(['🦐','✨','🦐','⭐','🫧'],46)}
-   else if(pts===85)flash('#c1a2ff');
+   if(pts>=85)shake(pts===100?3:1);
+   if(pts===100){flash('#ffe588');rain(['⚛️','🦐','🏅'],24)}
  },meters?DROP+SINK:150);
 }
 function renderCatch(rounds){
@@ -432,8 +430,9 @@ function results(result){
      const medal=app.querySelector('.medal i')?.getBoundingClientRect();
      if(!medal||state!=='results')return;
      const metal=medalFor(points)[0];
-     burst(medal.left+medal.width/2,medal.top+medal.height/2,{count:metal==='gold'?120:metal==='silver'?80:50,power:metal==='gold'?1.7:1.2,colors:metal==='gold'?['#ffe27a','#ffd45a','#fff6c8','#ff5d8f','#4de3ff']:undefined,emoji:['🎉','⭐','🦐']});
-     if(metal==='gold'){flash('#ffe27a');rain(['🥇','🦐','✨','🎉'],40)}
+     const metals={gold:['#ffe27a','#c79a1c','#fff6c8'],silver:['#f2f6fa','#8e9aa8','#cfe3ff'],bronze:['#f0b27a','#9a5a26','#e89455']};
+     burst(medal.left+medal.width/2,medal.top+medal.height/2,{count:metal==='gold'?70:metal==='ribbon'?24:44,power:metal==='gold'?1.4:1.1,colors:metals[metal],emoji:metal==='ribbon'?['🎗️']:['🏅','⚛️']});
+     if(metal==='gold')rain(['🥇','🏅','⚛️'],22);
    },1500);
  }
  // One square per round, colored by rarity tier, so a shared result shows how deep each catch was.
@@ -611,8 +610,7 @@ function startAscent(from){
 }
 // The sub breaks the surface off the boat's bow, left of the report: a splash of confetti, and the depth readout says so.
 function surfaced(x,y){
- burst(x,y,{count:70,power:1.3,emoji:['💦','🫧','☀️']});
- shake(1);
+ bubbles(x,y,14,30);
 }
 
 function draw(displayDepth=score,descentStart=null){
@@ -687,7 +685,6 @@ function draw(displayDepth=score,descentStart=null){
    const sky=skyLayer(w,h),drift=t*7%w;
    g.drawImage(sky.sun,0,0);g.drawImage(sky.clouds,drift,0);g.drawImage(sky.clouds,drift-w,0);
    drawSkyObjects(g,w,water,t,s,water<h*.3);
-   if(water>h*.3)drawGulls(g,w,water,t,Math.max(2,Math.round(s*.45)));
    const rock=splashes.reduce((sum,{age,size})=>sum+(age<2?Math.exp(-age*2)*Math.sin(age*9)*size:0),0);
    const x=boatX,y=water-16*s/2+5+bob+rock*s*.6;
    const flag=Math.floor(t*2.2)%2?['          P         ','       fffP         ','      ffffP         ','        ffP         ']:['          P         ','        ffP         ','      ffffP         ','       fffP         '];
@@ -702,27 +699,22 @@ function draw(displayDepth=score,descentStart=null){
    const under=homeSurface?0:1-camLift;
    if(under>0){g.save();g.globalAlpha=under;g.fillStyle=gradient(water,h,[[0,'#397491'],[.55,'#16405c'],[1,'#050b16']]);g.fill();g.restore()}
    drawUnderLight(g,w,water,h,t,Math.min(1,(h-water)/(h*.4)));
-   drawWhale(g,w,water+(h-water)*.62,t+17,'#0b1d30');
-   drawSwimmers(g,w,water+(h-water)*.18,h-20,t,w<=540?7:12,w<=540?2:3);
+   drawMolecules(g,w,water+20,h,t,w<=540?4:6,w<=540?1.2:1.8);
    g.strokeStyle='#7d93b84d';g.beginPath();const ruler=w-Math.max(14,(w-1052)/2+6);g.moveTo(ruler,water);g.lineTo(ruler,h*.9);for(let y=water;y<h*.9;y+=20){g.moveTo(ruler-6,y);g.lineTo(ruler,y)}g.stroke();
    g.font='11px monospace';g.fillStyle='#7d93b8';g.fillText('0m',ruler-30,water+2);
    // Sun glints flicker on the swell.
    for(let i=0;i<9;i++){const flick=Math.sin(t*2.3+i*1.9);if(flick>.35){const gx=w*(.4+((i*.137)%.5)),gy=water+4+(i%3)*4;rect(gx,gy,(2+i%3)*s*.6,1,'#dff4ff'+(flick>.75?'90':'45'))}}
-   if(water>h*.3&&(state==='home'||breach>=1))drawLeaper(g,w,water,t,Math.max(2,Math.round(s*.5)));
    for(const {x:sx,age,size} of splashes)drawSplash(g,sx,water,age,size,Math.max(2,s*.4));
  }else{
    const depth=inDive?displayDepth:0;
    const shallow=inDive && depth<200;
    g.fillStyle=gradient(0,h,[[0,shallow?'#397491':depth>=1000?'#0b1829':'#102b41'],[.55,shallow?'#16405c':'#0b1827'],[1,'#050b16']]);g.fillRect(0,0,w,h);
    if(!inDive){
-     // Archive, packs and party pages: open water with fish and jellies.
+     // Archive, packs and party pages: open water with drifting molecules.
      drawUnderLight(g,w,0,h,t,.6);
-     drawWhale(g,w,h*.55,t,'#0b1d30');
-     drawJellies(g,w,h,t,false,5);
-     drawSwimmers(g,w,h*.1,h-20,t,12,w<=540?2:3);
+     drawMolecules(g,w,0,h,t,7,w<=540?1.2:1.8);
    }
    if(inDive){
-     if(depth<1500)drawWhale(g,w,h*.58,t+5,depth<600?'#0d2a42':'#081626');
      // Overlapping polygonal shelves darken as the sub moves below the shelf.
      for(const side of [0,1]){
        const edge=side?w:0, dir=side?-1:1;
@@ -756,10 +748,8 @@ function draw(displayDepth=score,descentStart=null){
        g.restore();
      }
      if(depth>=1000)for(let i=0;i<14;i++){const glow=Math.sin(t*(.6+i%4*.2)+i*2.1);if(glow>.55)rect(((i*3301+57)%991)/991*w,((i*1871+(depth*step/100|0))%997)/997*h,2,2,i%3?'#6af0d4':'#9fb6ff')}
-     if(depth>=200)drawJellies(g,w,h,t,depth>=1000,depth>=1000?7:4);
-     drawSchools(g,w,h,depth,marker,step,t);
+     drawMolecules(g,w,0,h,t,depth<1000?5:3,w<=540?1.2:1.8);
      drawDeepObjects(g,w,h,depth,marker,step,t);
-     drawSwimmers(g,w,h*.12,h*.95,t,depth<1000?6:3,w<=540?2:3);
      const zero=Math.floor(depth/100)*100;
      g.font='11px monospace';g.textAlign='right';
      for(let i=-5;i<7;i++){
@@ -807,6 +797,7 @@ function draw(displayDepth=score,descentStart=null){
      const busy=(plunging&&p<1)||transit<1||rising>0||(breach!==null&&breach<.62);
      for(let i=0;i<(busy?10:4);i++){const phase=(t*(busy?1.6:.8)+i/(busy?10:4))%1;const bx=sub.x-8-phase*10,by=sub.y+3-phase*(busy?40:16)+Math.sin(phase*8+i)*2;if(!surface||by>water+2)rect(bx,by,2,2,'#a9dcf0'+(phase<.5?'88':'40'))}
      const y=sub.y+Math.sin(t*1.6)*2;
+     if(!surface||sub.y>water+12)drawSonar(g,sub.x+30,y+4,t);
      g.save();g.translate(sub.x+14,y+4);g.rotate(sub.tilt);
      rect(-14,-4,28,9,preferences.color);rect(-8,-9,10,5,preferences.color);rect(-19,-2,5,5,preferences.color);rect(3,-2,4,4,'#101d33');
      if(Math.floor(t*10)%2)rect(-21,-3,2,7,'#c9d3dd');

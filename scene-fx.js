@@ -1,91 +1,47 @@
-// Extra life for the canvas scene: fish that swim across every view, schools hung at depths so they
-// scroll past during a dive, jellyfish, a passing whale, seagulls, a leaping fish, vent bubbles, and
-// the splash, bubble, light and speed effects used when the sub dives in, descends and surfaces.
+// Extra life for the canvas scene: drifting molecules, sonar pings, hydrothermal vent bubbles, and the
+// splash, bubble, light and speed effects used when the sub dives in, descends and surfaces.
 // Like scene-art.js, everything is a pure function of the time t (seconds) and its arguments.
 
 const px=(g,x,y,a,b,color)=>{g.fillStyle=color;g.fillRect(Math.round(x),Math.round(y),Math.ceil(a),Math.ceil(b))};
 const frac=v=>v-Math.floor(v);
 const hash=n=>frac(Math.sin(n*127.1+311.7)*43758.5453);
 
-// A pixel fish facing right (or left when flipped). Its tail flicks as it swims.
-const fishRows=['    bbb   ','t  bbbbbb ','ttbbbbbbeb','t  ddddddd','    ddd   '];
-export function drawFish(g,x,y,u,body,belly,right,t,seed=0){
- const flick=Math.sin(t*11+seed*3)>0?1:0;
- fishRows.forEach((row,j)=>[...row].forEach((c,k)=>{
-   if(c===' ')return;
-   const cx=right?x+k*u:x+(9-k)*u,cy=y+(j+(c==='t'?flick*(j<2?1:-1)*.5:0))*u;
-   px(g,cx,cy,u,u,c==='e'?'#0b1526':c==='d'?belly:c==='t'?belly:body);
- }));
-}
-const reef=[['#ffd166','#ff9f1c'],['#4de3ff','#1d9fc4'],['#ff709f','#e2477a'],['#c1a2ff','#8b6be0'],['#7ee8a2','#2fb56b'],['#ff8a5c','#ffd0a8']];
-
-// Free swimmers that cross the band between top and bottom at their own speeds, in both directions.
-export function drawSwimmers(g,w,top,bottom,t,count=10,u=2){
- if(bottom-top<20)return;
+// Ball-and-stick molecules (water, carbon dioxide, oxygen, ammonia) drifting up and turning slowly,
+// like the dissolved gases and nutrients Water Quality measures.
+const atoms={O:['#ff709f',4],H:['#e8f1ff',2.6],C:['#8a9bb3',3.6],N:['#6fd3ff',3.8]};
+const molecules=[
+ [['O',0,0],['H',-6,5],['H',6,5]],
+ [['C',0,0],['O',-9,0],['O',9,0]],
+ [['O',-4,0],['O',4,0]],
+ [['N',0,0],['H',-6,4],['H',6,4],['H',0,-7]],
+];
+export function drawMolecules(g,w,top,bottom,t,count=6,scale=1){
+ if(bottom-top<40)return;
+ g.save();
  for(let i=0;i<count;i++){
-   const right=i%2===0,speed=26+hash(i)*70,span=w+160;
-   const run=frac((t*speed)/span+hash(i+9));
-   const x=right?run*span-80:w+80-run*span;
-   const y=top+(bottom-top)*(.08+.84*hash(i+3))+Math.sin(t*1.3+i)*6;
-   const [body,belly]=reef[i%reef.length];
-   drawFish(g,x,y,u*(i%4===0?1.5:1),body,belly,right,t,i);
+   const span=bottom-top+60,y=bottom+30-frac(t*(5+hash(i)*6)/span+hash(i+4))*span;
+   const x=w*(.05+.9*hash(i+11))+Math.sin(t*.35+i)*14,turn=t*(.2+hash(i+2)*.3)*(i%2?1:-1);
+   const shape=molecules[i%molecules.length],c=Math.cos(turn),sn=Math.sin(turn);
+   const at=([,dx,dy])=>[x+(dx*c-dy*sn)*scale,y+(dx*sn+dy*c)*scale];
+   g.globalAlpha=.6*Math.min(1,(bottom-y)/60,(y-top)/60);
+   if(g.globalAlpha<=0)continue;
+   g.strokeStyle='#cfe3f2';g.lineWidth=1.5*scale;
+   const [cx,cy]=at(shape[0]);
+   for(const atom of shape.slice(1)){const [ax,ay]=at(atom);g.beginPath();g.moveTo(cx,cy);g.lineTo(ax,ay);g.stroke()}
+   for(const atom of shape){const [ax,ay]=at(atom),[color,r]=atoms[atom[0]];g.fillStyle=color;g.beginPath();g.arc(ax,ay,r*scale,0,Math.PI*2);g.fill()}
  }
-}
-
-// Schools hung at fixed depths (like the event objects) so they stream past as the sub sinks.
-export function drawSchools(g,w,h,depth,marker,step,t){
- const u=w<=540?2:3;
- for(let k=0;k<18;k++){
-   const at=90+k*390,y0=marker+(at-depth)*step/100;
-   if(y0<-90||y0>h+90)continue;
-   const right=k%2===1,speed=34+hash(k)*50,span=w+320;
-   const head=frac(t*speed/span+hash(k+40))*span-160,cx=right?head:w-head;
-   const [body,belly]=reef[k%reef.length],size=9+k%6;
-   g.save();g.globalAlpha=depth>1000?.55:.8;
-   for(let i=0;i<size;i++){
-     const dx=(hash(i+k*13)-.5)*120,dy=(hash(i+k*7+50)-.5)*54+Math.sin(t*2+i)*3;
-     drawFish(g,cx+dx,y0+dy,u,body,belly,right,t,i+k);
-   }
-   g.restore();
- }
-}
-
-// Jellyfish drift upward, their bells pulsing. In the midnight zone and below they glow.
-export function drawJellies(g,w,h,t,glow,count=6){
- const u=w<=540?2:3;
- for(let i=0;i<count;i++){
-   const cycle=h+160,y=h+80-frac(t*(10+hash(i)*10)/cycle+hash(i+5))*cycle;
-   const x=w*(.06+.88*hash(i+21))+Math.sin(t*.5+i)*20;
-   const pulse=Math.sin(t*2.6+i*1.7),bell=5+Math.round(pulse*1.2);
-   const color=glow?(i%2?'#ff8fd8':'#6af0d4'):(i%2?'#c9b8ff':'#9fd8ff');
-   g.save();g.globalAlpha=glow?.45+.35*Math.max(0,pulse):.4;
-   if(glow){g.shadowColor=color;g.shadowBlur=12}
-   for(let j=0;j<4;j++){const half=Math.round(Math.sqrt(Math.max(0,bell*bell-(4-j)*(4-j)*1.6)));px(g,x-half*u,y+j*u,(half*2+1)*u,u,color)}
-   g.shadowBlur=0;
-   for(let k=-2;k<=2;k++)for(let j=0;j<7;j++)if((j+k)%2===0||j<3)px(g,x+k*u*1.5+Math.sin(t*3+j*.8+k)*u,y+(4+j)*u+pulse*u*.5,u*.6,u,color);
-   g.restore();
- }
-}
-
-// A whale silhouette crosses slowly every minute or so, its fluke beating.
-const whale=['                  bbbbbb      ','t            bbbbbbbbbbbbbb   ','tt      bbbbbbbbbbbbbbbbbbbb  ',' ttbbbbbbbbbbbbbbbbbbbbbbbbbb ',' ttbbbbbbbbbbbbbbbbbbbbbbbebbb','tt      bbbbbbbbbbbbbbbbbbbbbb','t         llllllllllllllllll  ','              ff     llll     '];
-export function drawWhale(g,w,y,t,color='#0d243a'){
- const u=w<=540?4:7,period=64,phase=frac(t/period),width=30*u;
- if(phase>.7)return;
- const x=-width+phase/.7*(w+width*2)-width*.5,flap=Math.round(Math.sin(t*1.6)*1.5);
- g.save();g.globalAlpha=.75;
- whale.forEach((row,j)=>[...row].forEach((c,k)=>{if(c!==' ')px(g,x+k*u,y+(j+(c==='t'?flap:0))*u+Math.sin(t*.6)*u,u,u,c==='e'?'#4d7f9c':c==='l'?'#163550':color)}));
  g.restore();
 }
 
-// Seagulls wheel over the water, flapping.
-export function drawGulls(g,w,water,t,u){
- for(let i=0;i<5;i++){
-   const cx=w*(.12+.17*i)+Math.cos(t*.25+i*1.3)*w*.07,cy=water*(.22+.09*(i%3))+Math.sin(t*.4+i*2)*water*.05;
-   const up=Math.sin(t*7+i*1.9)>0;
-   const shape=up?['w     w',' w   w ','  wbw  ']:['  wbw  ',' w   w ','w     w'];
-   shape.forEach((row,j)=>[...row].forEach((c,k)=>{if(c!==' ')px(g,cx+k*u,cy+j*u,u,u,c==='b'?'#203348':'#3a5166')}));
+// Sonar pings: arcs that spread ahead of the sub and fade, every few seconds.
+export function drawSonar(g,x,y,t,color='#4de3ff'){
+ g.save();g.strokeStyle=color;g.lineWidth=1.5;
+ for(let k=0;k<2;k++){
+   const phase=frac(t/3.2-k*.18),r=12+phase*170;
+   g.globalAlpha=.35*(1-phase);
+   g.beginPath();g.arc(x,y,r,-.55,.55);g.stroke();
  }
+ g.restore();
 }
 
 // Droplets thrown up where something hits the water, and rings spreading on the surface.
@@ -165,22 +121,7 @@ export function drawStreaks(g,w,h,t,strength,dir=1){
  g.restore();
 }
 
-// A fish leaps out of the water every few seconds somewhere along the surface.
-export function drawLeaper(g,w,water,t,u){
- const period=5.5,cycle=Math.floor(t/period),phase=frac(t/period)/.32;
- const x0=w*(.38+.5*hash(cycle)),dir=hash(cycle+1)>.5?1:-1,run=w*.09;
- if(phase<1){
-   const x=x0+phase*run*dir,y=water-Math.sin(Math.PI*phase)*Math.min(110,water*.28);
-   g.save();g.translate(x,y);g.rotate((phase-.5)*2.2*dir);
-   const [body,belly]=reef[cycle%reef.length];
-   drawFish(g,-5*u,-2.5*u,u,body,belly,dir>0,t,cycle);
-   g.restore();
- }
- drawSplash(g,x0,water,phase*period*.32,.35,u*.6);
- drawSplash(g,x0+run*dir,water,(phase-1)*period*.32,.4,u*.6);
-}
-
-// Bubble columns rising from vents along the seafloor shelves (abyssal depths).
+// Bubble columns rising from hydrothermal vents along the seafloor shelves (abyssal depths).
 export function drawVents(g,w,h,t){
  for(let v=0;v<4;v++){
    const x=v%2?w-w*(.06+.05*v):w*(.06+.05*v);
