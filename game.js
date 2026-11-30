@@ -199,7 +199,7 @@ function play(){
      screen.querySelector('.timeWarning').textContent='Five seconds left';
    }
    const seconds=String(Math.ceil(left/1000));
-   if(clock.textContent!==seconds){clock.textContent=seconds;if(state==='play'){clock.classList.remove('pop');void clock.offsetWidth;clock.classList.add('pop')}}
+   if(clock.textContent!==seconds)clock.textContent=seconds;
    clock.style.setProperty('--remaining',left/250+'%');
    fill.style.width=left/250+'%';
    if(!left && state!=='skipping')submit('');
