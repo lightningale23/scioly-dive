@@ -82,7 +82,7 @@ const species=[['O','2',''],['CO','2',''],['H','2','O'],['NO','3','−'],['PO','
 export function startAmbient(){
  field=document.createElement('div');
  field.className='bubbleField';field.setAttribute('aria-hidden','true');
- field.innerHTML=Array.from({length:18},(_,i)=>{
+ field.innerHTML=Array.from({length:12},(_,i)=>{
    const label=i%3===0?species[i/3%species.length]:'';
    return `<i class="${label?'ion':''}" style="--x:${rand(2,95).toFixed(1)}%;--s:${label?'auto':rand(4,14).toFixed(0)+'px'};--d:${rand(12,22).toFixed(1)}s;--delay:${(-rand(0,22)).toFixed(1)}s;--sway:${rand(6,20).toFixed(0)}px;--w:${rand(2,3.6).toFixed(1)}s">${label?'<span>'+label+'</span>':''}</i>`;
  }).join('');

@@ -294,9 +294,9 @@ body.keyboard #tools{display:none}
 @keyframes slideIn{from{opacity:0;transform:translateX(-28px)}to{opacity:1;transform:none}}
 @keyframes btnPulse{0%,100%{box-shadow:0 0 0 0 #ff689f00}50%{box-shadow:0 0 0 4px #ff689f55,0 0 22px #ff689f88}}
 
-.bubbleField{position:fixed;inset:0;pointer-events:none;overflow:hidden}
+.bubbleField{position:fixed;inset:0;pointer-events:none;overflow:hidden;opacity:.55}
 .bubbleField i{position:absolute;display:grid;place-items:center;font:15px/1 VT323,monospace;font-style:normal;color:#cdefffb3;left:var(--x);bottom:-30px;width:var(--s);height:var(--s);border-radius:50%;border:1.5px solid #bfe8ff88;background:radial-gradient(circle at 32% 30%,#ffffffcc 0 14%,#bfe8ff1c 18%,transparent 62%);animation:bubbleUp var(--d) linear var(--delay) infinite,bubbleSway var(--w) ease-in-out var(--delay) infinite alternate}
-.bubbleField .ion{width:auto;height:auto;min-width:40px;min-height:40px;padding:6px 7px;font-size:18px;color:#e8f6ff;text-shadow:0 0 6px #4de3ff;border-color:#bfe8ffb3;background:radial-gradient(circle at 18% 16%,#ffffffcc 0 6%,#bfe8ff1a 9%,transparent 70%)}
+.bubbleField .ion{width:auto;height:auto;min-width:32px;min-height:32px;padding:5px 6px;font-size:15px;color:#cfe6f2;border-width:1px;border-color:#bfe8ff88;background:radial-gradient(circle at 18% 16%,#ffffffcc 0 6%,#bfe8ff1a 9%,transparent 70%)}
 @keyframes bubbleUp{from{translate:0 0}to{translate:0 calc(-100vh - 60px)}}
 @keyframes bubbleSway{from{transform:translateX(calc(var(--sway)*-1))}to{transform:translateX(var(--sway))}}
 
@@ -307,8 +307,8 @@ body.keyboard #tools{display:none}
 .fxRound,.fxSpark{border-radius:50%;height:var(--size)}
 .fxGlyph{width:auto;height:auto;background:none;box-shadow:none;font-size:calc(var(--size)*2.6)}
 @keyframes fxFly{0%{transform:translate(0,0) rotate(0) scale(1.2);opacity:1}45%{transform:translate(calc(var(--dx)*.85),var(--dy)) rotate(calc(var(--spin)*.5))}100%{transform:translate(var(--dx),calc(var(--dy) + var(--fall))) rotate(var(--spin)) scale(.5);opacity:0}}
-.fxTrail{width:var(--s);height:var(--s);margin:calc(var(--s)/-2) 0 0 calc(var(--s)/-2);border-radius:50%;border:1.5px solid #cdefffcc;background:radial-gradient(circle at 30% 30%,#fff 0 16%,transparent 42%);animation:fxRise 1.25s ease-out forwards}
-@keyframes fxRise{from{transform:translate(0,0) scale(.4);opacity:.95}to{transform:translate(var(--dx),calc(var(--rise)*-1)) scale(1.15);opacity:0}}
+.fxTrail{width:var(--s);height:var(--s);margin:calc(var(--s)/-2) 0 0 calc(var(--s)/-2);border-radius:50%;border:1px solid #cdefff88;background:radial-gradient(circle at 30% 30%,#ffffffaa 0 16%,transparent 42%);animation:fxRise 1.25s ease-out forwards}
+@keyframes fxRise{from{transform:translate(0,0) scale(.4);opacity:.6}to{transform:translate(var(--dx),calc(var(--rise)*-1)) scale(1.15);opacity:0}}
 .fxText{font-size:52px;color:var(--c);text-shadow:0 0 14px var(--c),3px 3px 0 #050a14;animation:fxScore 1.8s cubic-bezier(.2,1.4,.4,1) forwards}
 @keyframes fxScore{0%{transform:translate(-50%,-50%) scale(.2) rotate(-12deg);opacity:0}15%{transform:translate(-50%,-90%) scale(1.6) rotate(6deg);opacity:1}60%{opacity:1}100%{transform:translate(-50%,-300%) scale(1) rotate(0);opacity:0}}
 .fxLayer .fxFlash{inset:0;background:var(--c);mix-blend-mode:screen;animation:fxFlash .75s ease-out forwards}
@@ -414,4 +414,4 @@ body.calm .bubbleField,body.calm .fxLayer{display:none}
 body.calm .diveScreen.playing .promptCard{animation:cardDive 3s both}body.calm.keyboard .diveScreen.playing .promptCard{animation-name:cardSway}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}.bubbleField,.fxLayer,.ascentGauge,.scan::after{display:none}}
 @media(max-width:540px){.report.diveResults{margin-top:78px}.ascentGauge{top:22px;padding:4px 10px}.ascentGauge b{font-size:20px}}
-.bubbleField .ion sub,.bubbleField .ion sup{font-size:12px;line-height:0}.bubbleField .ion sub{vertical-align:-3px}.bubbleField .ion sup{vertical-align:7px}
+.bubbleField .ion sub,.bubbleField .ion sup{font-size:11px;line-height:0}.bubbleField .ion sub{vertical-align:-2px}.bubbleField .ion sup{vertical-align:6px}
