@@ -1,6 +1,6 @@
 # ScioKrillion
 
-ScioKrillion (formerly SciOly Dive) is a daily Science Olympiad (Division C, 2027 rules) answer game modeled loosely on Krillion: seven events per dive, one prompt each, 25 seconds per prompt. Rarer accepted answers score more and "sink deeper". It runs on Vercel as a Node server (`api/dive.js`, `api/judge.js`) at https://scioly-dive.vercel.app/. The old GitHub Pages address now only redirects there (`pages-redirect/index.html`), carrying each visitor's saved results along once. The static guest build (`node build.mjs --pages`) still exists but is no longer deployed.
+ScioKrillion (formerly SciOly Dive) is a daily Science Olympiad (Division C, 2027 rules) answer game modeled loosely on Krillion: seven events per dive, one prompt each, 25 seconds per prompt. Rarer accepted answers score more and "sink deeper". It runs on Vercel as a Node server (`api/dive.js`, `api/judge.js`) at https://sciokrillion.com/ (domain registered with Cloudflare, DNS-only records pointing at Vercel; added 2026-11-30). Both old addresses forward there and carry each visitor's saved results along once in `#carry=`: GitHub Pages through `pages-redirect/index.html`, and https://scioly-dive.vercel.app/ through the inline script at the top of `index.html`. `game.js` imports a carry only from those two referrers and only into a browser with nothing saved yet. Account cookies are per domain, so signed-in players sign in again once. The static guest build (`node build.mjs --pages`) still exists but is no longer deployed.
 
 ## Prompt style (the most important rule)
 
@@ -106,7 +106,7 @@ npm start
 
 **Always push finished work to `main`.** The owner wants every finished change pushed straight to `main` (as well as the session's branch) without asking first: commit, make sure `npm test` passes, push the branch, then `git push origin HEAD:main` (fetch and merge `origin/main` first if it has moved). Never push failing tests.
 
-Vercel deploys every push to `main`. Pushing to `main` also runs `.github/workflows/pages.yml`, which runs the tests and republishes the redirect page on GitHub Pages. The live site is https://scioly-dive.vercel.app/; https://lightningale23.github.io/scioly-dive/ (any path) forwards there.
+Vercel deploys every push to `main`. Pushing to `main` also runs `.github/workflows/pages.yml`, which runs the tests and republishes the redirect page on GitHub Pages. The live site is https://sciokrillion.com/; https://scioly-dive.vercel.app/ and https://lightningale23.github.io/scioly-dive/ (any path) forward there. Don't turn on a Vercel-level redirect from the vercel.app address: it would skip the script that carries saved results.
 
 ## Gotchas
 

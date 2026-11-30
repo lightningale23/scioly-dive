@@ -11,7 +11,7 @@ Guest settings, completion, and streaks are saved on the device. The answer API 
 
 ## Live site and GitHub Pages
 
-[Play ScioKrillion](https://scioly-dive.vercel.app/). Vercel deploys every push to main. The old GitHub Pages address, https://lightningale23.github.io/scioly-dive/, now only redirects to Vercel (`pages-redirect/index.html`, published by `.github/workflows/pages.yml`) and carries a visitor's saved results and streaks across once. The static guest build below still works but is no longer deployed. Daily, Archive, Unlimited and packs use the curated answers and rarity tiers in the browser. Results and streaks are stored on the device. Azure judgments, account sync and global rankings require the Node or Vercel deployment described above.
+[Play ScioKrillion](https://sciokrillion.com/). Vercel deploys every push to main. The old addresses, https://lightningale23.github.io/scioly-dive/ (`pages-redirect/index.html`, published by `.github/workflows/pages.yml`) and https://scioly-dive.vercel.app/ (a script at the top of `index.html`), now only redirect there and carry a visitor's saved results and streaks across once. The static guest build below still works but is no longer deployed. Daily, Archive, Unlimited and packs use the curated answers and rarity tiers in the browser. Results and streaks are stored on the device. Azure judgments, account sync and global rankings require the Node or Vercel deployment described above.
 
 Run `npm ci` and then `node build.mjs --pages` to generate the static site in `pages-dist/`.
 

@@ -18,12 +18,12 @@ const requestedRoute=('/'+location.pathname.slice(siteRoot.pathname.length)).rep
 const route=dailyOnly?'/':requestedRoute;
 const endless=route==='/unlimited/classic';
 const day=dailyDay();
-// Saves forwarded from the old GitHub Pages address (pages-redirect/index.html). Only taken from that
-// referrer, and only into a browser with nothing saved here yet, so a crafted link can't overwrite a save.
+// Saves forwarded from the old addresses: GitHub Pages (pages-redirect/index.html) and scioly-dive.vercel.app
+// (the script at the top of index.html). Only taken from those referrers, and only into a browser with nothing saved here yet, so a crafted link can't overwrite a save.
 if(location.hash.startsWith('#carry=')){
  try{
   const fresh=!Object.keys(localStorage).some(key=>key.startsWith('scioly-'));
-  if(fresh&&document.referrer.startsWith('https://lightningale23.github.io/'))for(const [key,value] of Object.entries(JSON.parse(decodeURIComponent(location.hash.slice(7)))))if(key.startsWith('scioly-')&&typeof value==='string')localStorage.setItem(key,value);
+  if(fresh&&['https://lightningale23.github.io/','https://scioly-dive.vercel.app/'].some(site=>document.referrer.startsWith(site)))for(const [key,value] of Object.entries(JSON.parse(decodeURIComponent(location.hash.slice(7)))))if(key.startsWith('scioly-')&&typeof value==='string')localStorage.setItem(key,value);
  }catch{}
  history.replaceState(null,'',location.pathname+location.search);
 }

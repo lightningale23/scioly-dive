@@ -1,5 +1,5 @@
 name: Test and publish Pages redirect
-# The game lives on Vercel (https://scioly-dive.vercel.app/), which deploys main by itself.
+# The game lives on Vercel (https://sciokrillion.com/), which deploys main by itself.
 # GitHub Pages only serves pages-redirect/index.html (also as 404.html, so old deep links forward too).
 on:
   push:
