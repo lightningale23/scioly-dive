@@ -4,7 +4,7 @@ import {events,packs} from './client-catalog.js';
 import {dailyOnly,modeAllowed} from './features.js';
 import {dailyDay,dailyStart,playDay} from './daily-clock.js';
 import {drawDeepObjects,drawSkyObjects,drawKrill} from './scene-art.js';
-import {drawMolecules,drawSonar,drawSplash,splashWave,drawBubble,drawUnderLight,drawStreaks,drawVents} from './scene-fx.js';
+import {drawDrifters,drawBoatTelescope,drawBuoy,drawKelp,drawCrystal,drawMolecules,drawSonar,drawSplash,splashWave,drawBubble,drawUnderLight,drawStreaks,drawVents} from './scene-fx.js';
 import {fxOn,setFx,burst,bubbles,floatText,flash,rain,shake,startAmbient,setWaterline} from './fx.js';
 
 // Initialize Vercel Web Analytics
@@ -142,6 +142,8 @@ const eventTypes={'Anatomy & Physiology':'Core Knowledge',Astronomy:'Core Knowle
 const typeBadge=(event,short)=>{const type=eventTypes[event];if(!type)return '';const key=type.split(' ')[0].toLowerCase();return '<span class="typeBadge" data-type="'+key+'" title="'+type+' event">'+(short?key:type)+'</span>'};
 // Tournament-style award for a finished dive, matched to the score bands on the results key.
 const medalFor=points=>points>=450?['gold','Gold medal','🥇']:points>=351?['silver','Silver medal','🥈']:points>=251?['bronze','Bronze medal','🥉']:points>=151?['ribbon','Honorable mention','🎗️']:['ribbon','Participation ribbon','🎗️'];
+// One emoji per event for the confetti when a round's answer lands and on the results medal.
+const eventEmoji={'Anatomy & Physiology':'🫀',Astronomy:'🔭',Boomilever:'🏗️',Botany:'🌿','Chemistry Lab':'🧪','Circuit Lab':'💡',Codebusters:'🔐','Designer Genes':'🧬','Disease Detectives':'🦠','Dynamic Planet':'🌋','Electric Vehicle':'🔋','Engineering CAD':'📐','Experimental Design':'📊',Forensics:'🔍',Hovercraft:'💨','Mission Possible':'⚙️','Ping Pong Parachute':'🪂','Protein Modeling':'⛓️','Remote Sensing':'🛰️','Rocks & Minerals':'💎',Thermodynamics:'🌡️','Water Quality':'💧','Wright Stuff':'✈️'};
 const tierColors={0:'#9aaac1',10:'#a8c3df',15:'#ffca77',30:'#57e3ee',60:'#ff709f',85:'#c1a2ff',100:'#ffe588'};
 
 function diveHud(){
@@ -328,7 +330,7 @@ async function submit(answer){
    if(!mark)return;
    const x=mark.left+mark.width/2,y=mark.top+mark.height/2,color=tierColors[pts]||tierColors[0];
    if(!meters){bubbles(x,y,8,24);return}
-   burst(x,y,{colors:[color,'#ffffff',color],count:{10:10,15:12,30:16,60:26,85:40,100:70}[pts],power:pts>=85?1.4:1,emoji:pts>=30?{30:['🧪'],60:['🧪','⚗️'],85:['🔬','🧬'],100:['⚛️','🦐','🔭']}[pts]:null});
+   burst(x,y,{colors:[color,'#ffffff',color],count:{10:10,15:12,30:16,60:26,85:40,100:70}[pts],power:pts>=85?1.4:1,emoji:[eventEmoji[question.event]||'🧪',...({60:['⚗️'],85:['🔬'],100:['⚛️','🦐']}[pts]||[])]});
    floatText('+'+pts,x,y-20,color);
    if(pts>=85)shake(pts===100?3:1);
    if(pts===100){flash('#ffe588');rain(['⚛️','🦐','🏅'],24)}
@@ -431,7 +433,7 @@ function results(result){
      if(!medal||state!=='results')return;
      const metal=medalFor(points)[0];
      const metals={gold:['#ffe27a','#c79a1c','#fff6c8'],silver:['#f2f6fa','#8e9aa8','#cfe3ff'],bronze:['#f0b27a','#9a5a26','#e89455']};
-     burst(medal.left+medal.width/2,medal.top+medal.height/2,{count:metal==='gold'?70:metal==='ribbon'?24:44,power:metal==='gold'?1.4:1.1,colors:metals[metal],emoji:metal==='ribbon'?['🎗️']:['🏅','⚛️']});
+     burst(medal.left+medal.width/2,medal.top+medal.height/2,{count:metal==='gold'?70:metal==='ribbon'?24:44,power:metal==='gold'?1.4:1.1,colors:metals[metal],emoji:[metal==='ribbon'?'🎗️':'🏅',...new Set(result.answers.map(entry=>eventEmoji[entry.event]).filter(Boolean))]});
      if(metal==='gold')rain(['🥇','🏅','⚛️'],22);
    },1500);
  }
@@ -691,6 +693,7 @@ function draw(displayDepth=score,descentStart=null){
    const flag=Math.floor(t*2.2)%2?['          P         ','       fffP         ','      ffffP         ','        ffP         ']:['          P         ','        ffP         ','      ffffP         ','       fffP         '];
    const boat=[...flag,'          P         ','          P         ','          P         ','       PPPPPPPP     ','        P b bP      ','        P b bP  PPPP',' PP     PPPPPPPPPPP ','PPPPPPPPPPPPPPPPPPP ',' PPPPPPPPPPPPPPPPP  '];
    boat.forEach((line,j)=>[...line].forEach((c,k)=>{if(c!==' ')rect(x+k*s,y+(j-6)*s,s,s,c==='P'?'#101e2a':c==='f'?'#ff5d8f':'#7dabb9')}));
+   drawBoatTelescope(g,x,y,s,t);
    // A crane arm swings the sub out over the stern at the start of the plunge.
    if(plunging&&p<.2){g.strokeStyle='#101e2a';g.lineWidth=Math.max(2,s*.5);g.beginPath();g.moveTo(x+17*s,y+3*s);g.lineTo(sub.x+14,y-4*s);g.lineTo(sub.x+14,sub.y-5);g.stroke()}
    g.fillStyle=gradient(water-5,h,[[0,'#24577f'],[endless?.19:.08,'#12233d'],[endless?.34:.20,'#091423'],[1,'#09111c']]);
@@ -701,6 +704,8 @@ function draw(displayDepth=score,descentStart=null){
    if(under>0){g.save();g.globalAlpha=under;g.fillStyle=gradient(water,h,[[0,'#397491'],[.55,'#16405c'],[1,'#050b16']]);g.fill();g.restore()}
    drawUnderLight(g,w,water,h,t,Math.min(1,(h-water)/(h*.4)));
    drawMolecules(g,w,water+20,h,t,w<=540?4:6,w<=540?1.2:1.8);
+   drawDrifters(g,w,water+30,h-24,t,w<=540?2:3);
+   drawBuoy(g,w*(w<=540?.87:.9),water,t,Math.max(2,Math.round(s*.45)),water>h*.3);
    g.strokeStyle='#7d93b84d';g.beginPath();const ruler=w-Math.max(14,(w-1052)/2+6);g.moveTo(ruler,water);g.lineTo(ruler,h*.9);for(let y=water;y<h*.9;y+=20){g.moveTo(ruler-6,y);g.lineTo(ruler,y)}g.stroke();
    g.font='15px VT323,monospace';g.fillStyle='#7d93b8';g.fillText('0m',ruler-30,water+2);
    // Sun glints flicker on the swell.
@@ -714,6 +719,7 @@ function draw(displayDepth=score,descentStart=null){
      // Archive, packs and party pages: open water with drifting molecules.
      drawUnderLight(g,w,0,h,t,.6);
      drawMolecules(g,w,0,h,t,7,w<=540?1.2:1.8);
+     drawDrifters(g,w,h*.08,h-24,t,w<=540?2:3);
    }
    if(inDive){
      // Overlapping polygonal shelves darken as the sub moves below the shelf.
@@ -731,6 +737,10 @@ function draw(displayDepth=score,descentStart=null){
          facet([[0,-.4],[reach*.6,-.25],[reach,.06],[reach*.86,.72],[reach*.37,1.08],[0,1.2]],j%2?'#101c2c':'#122031');
          facet([[0,-.4],[reach*.6,-.25],[reach,.06],[reach*.54,-.06],[0,-.19]],'#1a2938');
          facet([[reach,.06],[reach*.86,.72],[reach*.37,1.08],[reach*.64,.53]],'#0a1320');
+         // Botany kelp sways on the sunlit shelves; Rocks & Minerals crystals glint on the deep ones.
+         const tu=w<=540?2:3;
+         if(depth<700&&j%3===side)drawKelp(g,edge+dir*reach*.5,y-pitch*.27,t,tu,10+j%5);
+         if(depth>=1000&&j%2===side)drawCrystal(g,edge+dir*reach*.35-tu*1.5,y-pitch*.33-tu*3,t,tu,j+side*3);
          if(depth>=2400 && j%3===side){
            rect(edge+dir*reach*.42,y+pitch*.35,4,4,j%2?'#377783':'#6b3957');
          }
@@ -750,6 +760,7 @@ function draw(displayDepth=score,descentStart=null){
      }
      if(depth>=1000)for(let i=0;i<14;i++){const glow=Math.sin(t*(.6+i%4*.2)+i*2.1);if(glow>.55)rect(((i*3301+57)%991)/991*w,((i*1871+(depth*step/100|0))%997)/997*h,2,2,i%3?'#6af0d4':'#9fb6ff')}
      drawMolecules(g,w,0,h,t,depth<1000?5:3,w<=540?1.2:1.8);
+     drawDrifters(g,w,h*.14,h*.9,t,w<=540?2:3);
      drawDeepObjects(g,w,h,depth,marker,step,t);
      const zero=Math.floor(depth/100)*100;
      g.font='15px VT323,monospace';g.textAlign='right';
