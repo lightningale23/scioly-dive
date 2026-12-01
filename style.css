@@ -424,3 +424,15 @@ body.calm .diveScreen.playing .promptCard{animation:cardDive 3s both}body.calm.k
 .answerDock.waiting .dockCountdown b{margin-left:4px;color:var(--cyan);font-size:20px}
 .answerDock>*{transition:opacity .3s}
 .answerDock.waiting>:not(.dockCountdown){opacity:0;pointer-events:none}
+
+/* The unlisted /dev page's tools (dev-tools.js). */
+.devTab{position:fixed;left:0;top:50%;z-index:32;transform:translateY(-50%);padding:10px 5px;writing-mode:vertical-rl;border:2px solid var(--pink);border-left:0;background:#1a0f22;color:var(--pink);font-size:17px;letter-spacing:.2em}
+.devTools{position:fixed;z-index:31;top:0;right:0;bottom:0;width:min(440px,100%);overflow:auto;padding:16px;background:var(--panel);border-left:2px solid var(--pink);box-shadow:-8px 0 30px #000a;font-size:17px;color:var(--foam)}
+.devTools .devHead{display:flex;justify-content:space-between;align-items:center}.devTools h2{margin:0;font-size:28px;font-weight:400;color:var(--pink);letter-spacing:.12em}.devTools h3{margin:18px 0 6px;font-size:19px;font-weight:400;color:var(--cyan);letter-spacing:.1em;text-transform:uppercase}
+.devTools p{margin:6px 0;color:var(--muted)}.devTools label{display:block;margin:4px 0}.devTools button{border:1px solid #2b4569;background:#0e192e;color:var(--foam);padding:6px 10px}.devTools .devGo{border-color:var(--cyan);color:var(--cyan)}
+.devTools input:not([type=checkbox]),.devTools select{min-width:0;border:1px solid #2b4569;background:var(--abyss);color:var(--foam);padding:6px 8px}.devTools input[type=number]{width:96px}.devTools input[data-dev=answer]{flex:1}
+.devRow{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}.devStats{display:grid;grid-template-columns:auto 1fr;gap:2px 12px;margin:10px 0 0}.devStats dt{color:var(--muted)}.devStats dd{margin:0;overflow-wrap:anywhere}
+.devLineup{padding-left:24px}.devLineup li{margin:8px 0}.devLineup small{display:block;color:var(--muted)}.devLineup em{display:block;font-style:normal;color:#a7bdce;font-size:15px}
+.devStore{list-style:none;padding:0;margin:0;font-size:15px}.devStore li{display:flex;justify-content:space-between;gap:10px;border-bottom:1px solid #ffffff10;overflow-wrap:anywhere}.devStore b{font-weight:400;color:var(--muted);white-space:nowrap}
+.devErrors{white-space:pre-wrap;font:15px VT323,monospace;color:#ffb3c8;background:var(--abyss);padding:8px;margin:0;max-height:180px;overflow:auto}.devTools output{display:block;margin-top:4px;color:#d4deea;overflow-wrap:anywhere}
+@media(max-width:540px){.devTools{padding-left:42px}}

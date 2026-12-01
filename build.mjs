@@ -2,6 +2,8 @@ import { mkdir, copyFile, writeFile, readFile, rm } from 'node:fs/promises';
 import { events, packs } from './prompts.js';
 
 const staticGame = process.argv.includes('--pages');
+// Shown on the /dev page, to tell which deploy is live.
+const buildId=JSON.stringify((process.env.VERCEL_GIT_COMMIT_SHA||'local').slice(0,7)+' · built '+new Date().toISOString().slice(0,16).replace('T',' ')+' UTC');
 const output = staticGame ? 'pages-dist' : 'dist';
 let gameFile='game.js';
 // Start clean so old hashed bundles do not pile up between builds.
@@ -18,7 +20,7 @@ if(staticGame){
   }};
   const bundle=await build({
     entryPoints:['game.js'],bundle:true,format:'esm',platform:'browser',target:'es2022',
-    outdir:output,entryNames:'game-[hash]',metafile:true,minify:true,plugins:[promptOnly],
+    outdir:output,entryNames:'game-[hash]',metafile:true,minify:true,plugins:[promptOnly],define:{__BUILD__:buildId},
   });
   await mkdir(output+'/banks',{recursive:true});
   for(const [file,json] of catalog.files)await writeFile(output+'/'+file,json);
@@ -27,13 +29,14 @@ if(staticGame){
   // Old cached HTML still requests this entry point.
   await copyFile(output+'/'+gameFile,output+'/game.js');
 }
-const pages = ['', 'unlimited/classic', 'archive', 'packs', 'party'];
+// dev is the unlisted troubleshooting page (dev-tools.js); it is kept out of search engines.
+const pages = ['', 'unlimited/classic', 'archive', 'packs', 'party', 'dev'];
 const html = await readFile('index.html', 'utf8');
 
 for (const page of pages) {
   const dir = page ? output + '/' + page : output;
   await mkdir(dir, {recursive: true});
-  let pageHtml = html;
+  let pageHtml = page === 'dev' ? html.replace('<title>ScioKrillion</title>', '<meta name="robots" content="noindex,nofollow"><title>ScioKrillion · dev</title>') : html;
   if (staticGame) {
     const root = page ? '../'.repeat(page.split('/').length) : './';
     pageHtml = html.replace('<html ', '<html data-static-game ')
@@ -55,7 +58,7 @@ if(!staticGame){
   await build({
     entryPoints:['game.js'],bundle:true,format:'esm',platform:'browser',target:'es2022',
     outfile:output+'/game.js',minify:false,
-    define:{'process.env.NODE_ENV':JSON.stringify(process.env.VERCEL?'production':'development')},
+    define:{'process.env.NODE_ENV':JSON.stringify(process.env.VERCEL?'production':'development'),__BUILD__:buildId},
   });
   assets.push('selection.js','features.js');
 }else{

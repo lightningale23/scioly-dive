@@ -17,7 +17,15 @@ const siteRoot=new URL('./',import.meta.url);
 const sitePath=path=>new URL(path.slice(1),siteRoot).pathname;
 const requestedRoute=('/'+location.pathname.slice(siteRoot.pathname.length)).replace(/\/$/,'')||'/';
 // Old Unlimited, Archive, Packs and Party links open the Daily Dive while those modes are paused.
-const route=dailyOnly?'/':requestedRoute;
+// The unlisted /dev page (dev-tools.js) is the real game with troubleshooting tools: it keeps its own
+// saves, so the Daily can be replayed there without touching this browser's real results or streak.
+const devMode=requestedRoute==='/dev';
+const dev={frozen:null,skipCountdown:false,errors:[]};
+if(devMode){
+ addEventListener('error',e=>dev.errors.push(new Date().toISOString().slice(11,19)+' '+(e.message||'error')+(e.filename?' @ '+e.filename.split('/').pop()+':'+e.lineno:'')));
+ addEventListener('unhandledrejection',e=>dev.errors.push(new Date().toISOString().slice(11,19)+' rejection: '+(e.reason?.message||String(e.reason))));
+}
+const route=dailyOnly||devMode?'/':requestedRoute;
 const endless=route==='/unlimited/classic';
 const day=dailyDay();
 // Saves forwarded from the old addresses: GitHub Pages (pages-redirect/index.html) and scioly-dive.vercel.app
@@ -29,12 +37,15 @@ if(location.hash.startsWith('#carry=')){
  }catch{}
  history.replaceState(null,'',location.pathname+location.search);
 }
-const read=(key,fallback)=>{try{return JSON.parse(localStorage.getItem('scioly-'+key))??fallback}catch{return fallback}};
-const save=(key,value)=>{try{localStorage.setItem('scioly-'+key,JSON.stringify(value))}catch{}};
+// Settings are shared; everything else on /dev is saved under scioly-dev-.
+const storeKey=key=>(devMode&&key!=='settings'?'scioly-dev-':'scioly-')+key;
+const read=(key,fallback)=>{try{return JSON.parse(localStorage.getItem(storeKey(key)))??fallback}catch{return fallback}};
+const save=(key,value)=>{try{localStorage.setItem(storeKey(key),JSON.stringify(value))}catch{}};
+if(devMode)dev.skipCountdown=read('options',{}).skipCountdown===true;
 // A Daily in progress is saved after every step, with the current round's clock, so reloading the page
 // resumes the same dive (and the same deadline) instead of starting a fresh one. Cleared when it finishes.
-const progressKey=d=>'scioly-progress-'+d;
-try{for(const key of Object.keys(localStorage))if(key.startsWith('scioly-progress-')&&key!==progressKey(day))localStorage.removeItem(key)}catch{}
+const progressKey=d=>storeKey('progress-'+d);
+try{for(const key of Object.keys(localStorage))if(key.startsWith(storeKey('progress-'))&&key!==progressKey(day))localStorage.removeItem(key)}catch{}
 function saveProgress(timing){
  if(mode!=='Daily')return;
  const stored=answers.map(({bank,...entry})=>document.documentElement.hasAttribute('data-static-game')?entry:{...entry,bank});
@@ -67,7 +78,8 @@ function loadBank(item){
  }).then(rows=>item.bank=decodeBank(rows)).catch(error=>{item.loading=undefined;throw error});
 }
 async function api(body){
- if(document.documentElement.hasAttribute('data-static-game')){
+ // /dev judges other days' Dailies in the browser, since the server only takes today's.
+ if(document.documentElement.hasAttribute('data-static-game')||devMode&&body?.action==='validate'&&body.seed!==day){
    const [{guestApi}]=await Promise.all([import('./guest-api.js'),loadBank(session?.[round])]);
    return guestApi(body,session?.[round]);
  }
@@ -112,7 +124,7 @@ function home(){
  }else if(route==='/party'){
    app.innerHTML=partyPreview();
  }else{
-   const completed=!endless&&read('daily-'+day,null);
+   const completed=!endless&&!devMode&&read('daily-'+day,null);
    app.innerHTML='<section class="hero"><h1 class="wordmark">SCIOKRILLION</h1><h2>'+(endless?'THE ENDLESS DIVE':'THE DAILY DIVE')+'</h2>'+(endless?'':'<p class="diveDate">'+escapeText(diveDate(day).toUpperCase())+'</p>')+'<p>7 events · 25 seconds each · rarer answers sink deeper</p></section><section class="launch"><div class="disclosure">'+(endless?button('OPEN THE DIVE LOG ∞','log','logToggle'):'<details class="inlineHelp"><summary>HOW TO PLAY</summary><div class="helpCard"><p>'+help+'</p><ol class="helpSteps"><li>Read the event prompt.</li><li>Type one answer or skip the round.</li><li>Review examples and continue your descent.</li></ol></div></details>')+'<span class="depthLabel">0m · SURFACE ZONE</span></div><div class="launchNote">'+oceanFacts[0]+'</div>'+(!endless&&!dailyOnly?'<a class="partyLink" href="'+sitePath('/party')+'"><span role="img" aria-label="Pufferfish">🐡</span> PUFFER PARTY <small>PREVIEW</small></a>':'')+button(completed?'VIEW TODAY’S RESULTS':'<span class="hop">▼</span> BEGIN DESCENT <span class="hop">▼</span>',completed?'today-results':'start','action start')+(completed?countdown():'')+'<div class="foot"><span>'+(endless?'ENDLESS PRACTICE':'2027 RULES · DIVISION C · GRADES 9\u201312')+'</span>'+(dailyOnly?'':'<ul class="links" aria-label="Practice modes"><li>'+chip('/archive','ARCHIVE ⟲')+'</li>'+(endless?'<li>'+chip('/','TODAY’S DIVE')+'</li>':'<li>'+chip('/packs','THEMED PACKS')+'</li><li>'+chip('/unlimited/classic','UNLIMITED ∞')+'</li>')+'</ul>')+'</div></section>';
    // The note under the waterline cycles through ocean facts.
    const note=app.querySelector('.launchNote');let fact=0;
@@ -160,7 +172,7 @@ function begin(diveSeed,kind,first,resume){
 }
 // Today's unfinished Daily, if any, in a form begin() can pick up.
 function savedProgress(){
- if(endless||!modeAllowed('Daily')||read('daily-'+day,null))return null;
+ if(endless||!modeAllowed('Daily')||!devMode&&read('daily-'+day,null))return null;
  const progress=read('progress-'+day,null);
  if(!progress||typeof progress.dive!=='string'||!Array.isArray(progress.answers)||!Array.isArray(progress.receipts))return null;
  if(!progress.deadline&&!progress.answers.length)return null;
@@ -191,7 +203,7 @@ function diveHud(){
 
 function play(resumed){
  const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
- const readyAt=resumed?.readyAt??Date.now()+(reduced?0:3000);
+ const readyAt=resumed?.readyAt??Date.now()+(reduced||dev.skipCountdown?0:3000);
  const arrival=Math.max(0,readyAt-Date.now());
  // Phones only open the keyboard when an input is focused during the tap itself, so on touch screens the
  // answer box takes focus right away (this runs inside the Begin or Descend tap) but the dock stays
@@ -228,6 +240,7 @@ function play(resumed){
      else{notice.hidden=true;app.querySelector('input').focus()}
      draw();
    }
+   if(dev.frozen!=null)deadline=now+dev.frozen;
    const left=Math.max(0,deadline-now);
    if(left<=5000 && !screen.classList.contains('urgent')){
      screen.classList.add('urgent');
@@ -558,7 +571,8 @@ async function finish(){
  const logEntry={...saved,answers:saved.answers.map(({bank,...entry})=>entry)};
  save('log',[logEntry,...read('log',[])].slice(0,25));
  results(result);
- if(!receipts.every(Boolean))return;
+ // Dev replays never count toward the global stats.
+ if(devMode||!receipts.every(Boolean))return;
  try{
    const stats=await api({action:'complete',receipts});
    if(result.mode==='Daily'){
@@ -907,6 +921,14 @@ startAmbient();
 const unfinished=savedProgress();
 if(unfinished)begin(day,'Daily',undefined,unfinished);
 else home();
+if(devMode)import('./dev-tools.js').then(({mountDevTools})=>mountDevTools({
+ day,dev,loadBank,tierNames,tierColors,
+ view:()=>({state,seed,round,deadline,mode,score,answers:answers.length}),
+ play:diveSeed=>{try{localStorage.removeItem(progressKey(diveSeed))}catch{}begin(diveSeed,'Daily')},
+ showResult:d=>{const result=read('daily-'+d,null);if(result)results(result);return Boolean(result)},
+ expire:()=>{if(state==='play'||state==='descending'){dev.frozen=null;deadline=Date.now()}},
+ server:()=>api(),
+}));
 updatePrefs();
 // Canvas text uses the pixel font; repaint once it has loaded (matters for reduced-motion still frames).
 document.fonts?.load('15px VT323').then(()=>draw(...sceneArgs)).catch(()=>{});
