@@ -28,6 +28,7 @@ Every prompt must be a **specialist prompt** written from its event's 2027 Divis
 | `catalog-data/familiarity.js` | Generated wordfreq Zipf scores. Never edit by hand. |
 | `matching.js` | Answer matching: normalization, aliases, plurals, a dropped possessive ("Koch postulates"), unique-typo suggestions, letter-rule checks. |
 | `selection.js` | Picks each round's event and prompt from the seed. Honors `featuredDailies`, `pausedEvents`, `since` dates and the Daily minimum. |
+| `daily-balance.js` | Keeps each Daily balanced: every event's category (Life & Health, Earth & Space, Chemistry & Physics, Engineering, Inquiry), at most two rounds per category (one Inquiry), one round from each of the four big categories, and no two prompts sharing a cross-event subject (`subjects`: people, infection and immunity, water, electronics, flight, light and spectra, mechanisms, heat). `plan-dailies` plans with it and a test checks every Daily from `FIRST_BALANCED_DAY` (20790). Give a new event a category, and tag a new prompt's subject here if it overlaps another event's. |
 | `daily-clock.js` | When each Daily runs: midnight to midnight Pacific time, one day before its day number (`dailyDay`, `dailyStart`, `playDay` for the date shown to players). Shared by the client, server and scripts. |
 | `features.js` | Switches: `dailyOnly` (only the Daily is offered), `pausedEvents`, and `featuredDailies` (hand-pinned Dailies by day number). |
 | `game.js`, `style.css`, `index.html` | Client UI: canvas ocean scene, round flow, results. |
@@ -71,7 +72,7 @@ Unscored answers count as Deep Cuts.
 
 Most upkeep runs without Claude. Spend Claude sessions on writing new prompts and answer lists, which is the only part that needs judgment.
 
-- **Scheduling is automatic.** `.github/workflows/plan-dailies.yml` runs every Monday: `npm run plan-dailies -- 14` pins the next two weeks (each event's least recently used prompt, Krillions with facts preferred, events used in the last two days rested), `npm run lock-krillions` locks them, tests run, and the commit is pushed (Vercel redeploys). Don't pin days by hand unless asked.
+- **Scheduling is automatic.** `.github/workflows/plan-dailies.yml` runs every Monday: `npm run plan-dailies -- 14` pins the next two weeks (each event's least recently used prompt, Krillions with facts preferred, events used in the last two days rested, every day balanced by `daily-balance.js` with same-category rounds kept apart), `npm run lock-krillions` locks them, tests run, and the commit is pushed (Vercel redeploys). Don't pin days by hand unless asked.
 - **Review with one command.** `npm run check-prompt -- "<part of the prompt>"` prints size, tiers, Krillion (fact, lock), obvious answers, folded groups, short aliases and samples. Use it instead of writing ad-hoc `node -e` scripts or reading answer files.
 - **Don't read generated files.** `familiarity.js`, `sourced-answers.js`, `package-lock.json`, `dist/` and `pages-dist/` are blocked in `.claude/settings.json`; regenerate them with their scripts instead.
 - **Prefer data over hand-writing.** Where an open dataset fits a prompt, add a source to `scripts/sourced-answers.mjs` rather than typing answers.
@@ -81,12 +82,12 @@ Most upkeep runs without Claude. Spend Claude sessions on writing new prompts an
 
 ## Pinning Dailies
 
-The Daily seed is a day number: day N is the calendar date N·86400000 (2026-11-27 is 20784). Dailies through 20785 (Nov 28, 2026) ran midnight to midnight UTC on their date, except that 20785 ended at midnight Pacific starting Nov 28. From 20786 on, every Daily was moved forward a day: Daily N runs midnight to midnight Pacific time on date N − 1 (`dailyDay`, `dailyStart` and `playDay` in `daily-clock.js`, which handles daylight saving time), and the site shows that play date. Day numbers, pins, locks and saved results still use N, so date comments in `featuredDailies` and script output by day number are one day after the play date. Use `dailyDay()` for today, never `Math.floor(Date.now() / 86400000)`. `featuredDailies[day]` lists seven `[event, exact prompt]` pairs in round order, each from a different event. Pinned days so far: 20784–20798 (Nov 27 – Dec 11, 2026; Dec 2 onward planned by `npm run plan-dailies`). Unpinned days rotate through all eligible prompts.
+The Daily seed is a day number: day N is the calendar date N·86400000 (2026-11-27 is 20784). Dailies through 20785 (Nov 28, 2026) ran midnight to midnight UTC on their date, except that 20785 ended at midnight Pacific starting Nov 28. From 20786 on, every Daily was moved forward a day: Daily N runs midnight to midnight Pacific time on date N − 1 (`dailyDay`, `dailyStart` and `playDay` in `daily-clock.js`, which handles daylight saving time), and the site shows that play date. Day numbers, pins, locks and saved results still use N, so date comments in `featuredDailies` and script output by day number are one day after the play date. Use `dailyDay()` for today, never `Math.floor(Date.now() / 86400000)`. `featuredDailies[day]` lists seven `[event, exact prompt]` pairs in round order, each from a different event. Pinned days so far: 20784–20803 (Nov 27 – Dec 16, 2026; Dec 2 onward planned by `npm run plan-dailies`, and 20790 onward re-planned on 2026-12-01 for category balance). Unpinned days rotate through all eligible prompts.
 
 When preparing new days:
 
 - Don't repeat a prompt from recent days.
-- Mix event types.
+- Mix event types: the day must pass `balanceProblems` in `daily-balance.js` (the tests check this).
 - Check each pinned prompt's Krillion has a fact: `node -e` with `questionFor(day, round, undefined, 'Daily')`.
 - `npm run upcoming -- 7` prints upcoming Dailies with their answers.
 

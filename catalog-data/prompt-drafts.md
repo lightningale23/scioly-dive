@@ -11,7 +11,7 @@ To use one:
 
 Size estimates are rough. Prompts estimated under 60 answers need widening, or merging with a sibling idea, before they can join the Daily rotation.
 
-Live prompts these drafts avoid: see `specialist-prompts.js`, `specialist-prompts-2.js` and `specialist-prompts-3.js`.
+Live prompts these drafts avoid: see the `specialist-prompts*.js` files (through `specialist-prompts-6.js`).
 
 ## Anatomy & Physiology
 
@@ -32,8 +32,7 @@ Live prompts these drafts avoid: see `specialist-prompts.js`, `specialist-prompt
 
 | Draft prompt | Rules section | Est. answers | Notes |
 | --- | --- | --- | --- |
-| Name a type of truss or structural form an engineer could use in a cantilever. | 1, 3 | 45 | Warren, Pratt, Howe, K, Fink, bowstring, lattice, Vierendeel, box beam, I-beam, space frame. Merge with failure modes to pass 60. |
-| Name a way a wooden structure can fail under load. | 4.c, 5.d | 40 | Buckling, crushing, shear, splitting, joint failure, glue failure, tension failure, torsion, lateral-torsional buckling. |
+| Name a way a wooden structure can fail under load. | 4.c, 5.d | 40 | Buckling, crushing, shear, splitting, joint failure, glue failure, tension failure, torsion, lateral-torsional buckling. Widen with failure-testing terms to pass 60 (the truss draft is now live). |
 
 ## Botany
 

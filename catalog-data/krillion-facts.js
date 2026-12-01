@@ -149,6 +149,23 @@ const facts = {
   "perbromate": ["Perbromate resisted every attempt to make it until 1968, when Evan Appelman finally succeeded; chemists had begun to suspect it simply could not exist.","name an ion you are expected to know for chemistry lab."],
   "proband": ["The proband is the person through whom a family first comes to a geneticist’s attention; on a pedigree chart, an arrow points to them.","name a term from mendelian, population, or evolutionary genetics."],
   "spinous scales": ["Spinous, petal-shaped cuticle scales turn up on cat, mink and seal hairs but never on human hair, whose scales are flat and overlapping.","name a substance, material, or technique from the forensics rules"],
+  // Krillions for the third prompts of sixteen events (2026-12-01)
+  "Bollman truss": ["The only Bollman truss bridge still standing, at Savage, Maryland, is one of the oldest surviving iron railroad bridges in the United States.", "borrow"],
+  "tungsten hexafluoride": ["Tungsten hexafluoride boils at about 17 °C and is one of the densest gases known, roughly ten times heavier than air; chipmakers use it to lay down tungsten wiring.", "atm"],
+  "memristor": ["Leon Chua predicted the memristor, a resistor that remembers how much charge has flowed through it, in 1971; HP Labs announced a working one in 2008.", "schematic"],
+  "Antoine Rossignol": ["Antoine Rossignol and his son built Louis XIV’s Great Cipher, which stayed unbroken for about two centuries until Étienne Bazeries cracked it in the 1890s.", "ciphers"],
+  "amictic lake": ["An amictic lake never mixes at all because it stays sealed under ice all year; several lakes in Antarctica’s Dry Valleys are amictic.", "limnologist"],
+  "Oldham coupling": ["An Oldham coupling joins two parallel shafts that don’t quite line up: a middle disc with tongues on both faces slides in perpendicular slots as it turns.", "drivetrain"],
+  "Woodruff key": ["A Woodruff key is a half-moon disc that rocks into a matching curved pocket cut in a shaft, so it lines itself up and can’t slide out along the shaft.", "fastener"],
+  "sling psychrometer": ["A sling psychrometer is whirled through the air on a handle; the gap between its wet-bulb and dry-bulb thermometer readings gives the relative humidity.", "quantitative"],
+  "qiviut": ["Qiviut is the downy underwool of the Arctic musk ox, gathered as the animals shed it each spring; it is warmer than sheep’s wool and does not shrink in water.", "trace"],
+  "peripheral jet": ["Christopher Cockerell proved his peripheral-jet idea in 1955 with a cat food tin inside a coffee tin, an air blower and a pair of kitchen scales.", "hovercraft"],
+  "Peaucellier–Lipkin linkage": ["Charles-Nicolas Peaucellier’s 1864 linkage was the first to turn rotation into a perfectly straight line, something James Watt’s famous linkage only approximates.", "linkage"],
+  "disk-gap-band parachute": ["Perseverance’s disk-gap-band parachute, opened over Mars in 2021, hid a binary code in its red and white panels: “Dare mighty things” and JPL’s coordinates.", "recovery"],
+  "Foldit": ["In 2011, players of the online puzzle game Foldit worked out the structure of a monkey retrovirus protease in about three weeks, a problem that had stumped scientists for over a decade.", "display"],
+  "calaverite": ["Early miners at Kalgoorlie, Australia, reportedly used calaverite as rubble and even to fill potholes before realizing in 1896 that it was a rich gold telluride ore.", "ore"],
+  "Pierre Prévost": ["In 1791 Pierre Prévost argued that every object radiates heat all the time, even a block of ice; a thing warms only when it takes in more radiation than it gives off.", "inventor"],
+  "phugoid": ["Frederick Lanchester named the phugoid, a plane’s slow swoop-and-climb oscillation, in 1908 from Greek for “flight,” but the root he picked means fleeing, not flying.", "rubber-powered"],
 };
 
 export const factAnswers = Object.keys(facts);

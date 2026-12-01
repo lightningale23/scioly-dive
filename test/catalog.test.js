@@ -75,6 +75,13 @@ test('featured Dailies name real prompts in seven different events, and paused e
   }
 });
 
+test('every Daily planned from FIRST_BALANCED_DAY on is balanced across categories and subjects',async()=>{
+  const {featuredDailies}=await import('../features.js');
+  const {FIRST_BALANCED_DAY,balanceProblems,categoryOf}=await import('../daily-balance.js');
+  for(const [name] of events)assert(categoryOf(name),name+' needs a category in daily-balance.js');
+  for(const [day,rounds] of Object.entries(featuredDailies))if(Number(day)>=FIRST_BALANCED_DAY)
+    assert.deepEqual(balanceProblems(rounds),[],'Daily '+day);
+});
 test('every obvious answer is an accepted canonical answer of its prompt, and every fact has an answer',async()=>{
   const {obviousAnswers}=await import('../catalog-data/obvious-answers.js');
   const {factAnswers}=await import('../catalog-data/krillion-facts.js');
