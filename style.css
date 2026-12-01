@@ -195,6 +195,8 @@ header button{background:#0b1526bf}
 .urgent .answerDock #clock{color:#ff81a1;border-color:#ac4865;background:#261725}
 .urgent .inputMeter .answer{border-color:#e85e89;outline-color:#e85e89}
 .urgent .inputMeter #fill{background:#ff689a}
+.clockPaused .answerDock #clock{opacity:.55}
+.clockPaused .inputMeter .answer{opacity:.7;cursor:wait}
 .diveScreen [hidden]{display:none}
 .arrivalNotice{justify-self:center;align-self:end;border-radius:16px;background:#0b1424e8;color:#aeccdf;padding:8px 15px;font-size:15px;letter-spacing:.06em}
 .promptCard{border-radius:3px 9px 3px 9px}.promptCard small{display:block;margin-top:13px;color:#a3b5cc;letter-spacing:.09em}

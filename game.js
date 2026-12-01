@@ -240,6 +240,8 @@ function play(resumed){
      else{notice.hidden=true;app.querySelector('input').focus()}
      draw();
    }
+   // The clock stands still while an answer is being checked (submit() pushes the deadline back after).
+   if(state==='checking')return;
    if(dev.frozen!=null)deadline=now+dev.frozen;
    const left=Math.max(0,deadline-now);
    if(left<=5000 && !screen.classList.contains('urgent')){
@@ -285,10 +287,14 @@ async function submit(answer){
  const form=app.querySelector('form'),input=form.querySelector('input'),feedback=form.querySelector('output');
  state=answer?'checking':'skipping';
  if(!answer)clearInterval(timer);
+ // While an answer is checked (the AI judge can take a few seconds) the clock pauses and the answer box
+ // stays locked, so the wait never costs time and nothing can be typed meanwhile.
+ const pausedAt=Date.now(),screen=app.querySelector('.diveScreen');
+ if(answer)screen.classList.add('clockPaused');
  input.readOnly=true;
  form.querySelector('[type=submit]').disabled=true;
  feedback.className='guessFeedback';
- feedback.textContent=answer?'Checking…':'';
+ feedback.textContent=answer?'Checking… · clock paused':'';
  let verdict;
  try{
    verdict=await api({action:'validate',seed,round,mode,first:firstEvent,dive,answer,prompt:question.prompt});
@@ -296,6 +302,10 @@ async function submit(answer){
    verdict={status:answer?'unverified':'skipped',points:0,examples:[]};
  }
  if(dive!==activeDive || round!==activeRound || state!==(answer?'checking':'skipping'))return;
+ if(answer){
+   screen.classList.remove('clockPaused');
+   if(dev.frozen==null){deadline+=Date.now()-pausedAt;saveProgress({readyAt:pausedAt,deadline})}
+ }
  if(verdict.status==='catalog_changed'){
    clearInterval(timer);
    state='outdated';
