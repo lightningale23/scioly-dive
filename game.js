@@ -350,7 +350,7 @@ async function submit(answer){
    const [eased,speed]=plummet(progress);
    const depth=Math.round(previous+meters*eased);
    app.querySelector('.gauge b').textContent=depth.toLocaleString()+' m';
-   flutter(guess,elapsed,progress,speed);
+   flutter(guess,elapsed,progress,speed,meters);
    // Turbulence: the sea judders around the answer at full speed, and once more as it lands.
    motion.sinkSpeed=progress<1?speed:0;
    const landed=elapsed-DROP-SINK;
@@ -658,10 +658,11 @@ const PEAK=.42;
 const plummet=u=>u<PEAK?[PEAK*(u/PEAK)**3,(u/PEAK)**2]:[1-(1-PEAK)*((1-u)/(1-PEAK))**3,((1-u)/(1-PEAK))**2];
 // The sinking answer moves like a flat object in water: it swings side to side like a falling leaf,
 // tipping toward the way it glides and lifting a little at each end of a swing, wider at speed, and
-// settles level on the depth marker as it lands.
-function flutter(el,elapsed,u,speed){
+// settles level on the depth marker as it lands. Shallow catches sway gently; only the deepest (1,000 m)
+// swing at full strength.
+function flutter(el,elapsed,u,speed,meters){
  if(!el)return;
- const settle=clamp01((elapsed-120)/450)*(1-easeInOut(clamp01((u-.65)/.35)));
+ const settle=(.3+.7*clamp01(meters/1000))*clamp01((elapsed-120)/450)*(1-easeInOut(clamp01((u-.65)/.35)));
  const phase=elapsed/1150*Math.PI*2, amp=Math.min(46,innerWidth*.09)*settle*(.65+.35*speed);
  const x=amp*Math.sin(phase), lift=-amp*.22*Math.sin(phase)**2, tilt=settle*(10+6*speed)*Math.cos(phase);
  el.style.transform=settle?`translate(calc(-50% + ${x.toFixed(1)}px),calc(-50% + ${lift.toFixed(1)}px)) rotate(${tilt.toFixed(2)}deg)`:'';
