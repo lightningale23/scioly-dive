@@ -317,9 +317,9 @@ async function submit(answer){
  tone(meters>0?500:190);
  const outcome=meters?tierNames[verdict.points]:verdict.status==='unverified'?'Could not verify':answer?'Not accepted':Date.now()>=deadline?'Time’s up':'Round skipped';
  const examples=verdict.examples.map(escapeText).join(' · ');
- // The sink takes longer the farther it goes (about 1.7 s for 100 m, 3.5 s for 1,000 m), so the event
+ // The sink takes longer the farther it goes (about 2 s for 100 m, 4.2 s for 1,000 m), so the event
  // objects passing by can be seen. --land and --fade time the sinking answer and the card to it.
- const DROP=260, SINK=1500+meters*2, HOLD=400;
+ const DROP=260, SINK=1800+meters*2.4, HOLD=400;
  app.innerHTML=`<section class="diveScreen" style="--rarity:${tierColors[verdict.points]};--land:${(DROP+SINK)/1000}s;--fade:${(DROP+SINK+HOLD-250)/1000}s">${diveHud()}
    ${meters?`<div class="sinkingGuess" aria-hidden="true">${escapeText(answer)}</div>`:''}
    <div class="revealStage"><div class="revealCard" role="status">
@@ -342,16 +342,24 @@ async function submit(answer){
  // line is drawn at its depth below the starting point, so the line that comes to rest under the
  // answer is the tier it earned. Lines stay up briefly after the descent, until the answer fades.
  const began=performance.now(), previous=score-meters, completedRound=round;
+ const guess=app.querySelector('.sinkingGuess'), canvas=document.querySelector('#scene');
+ const calm=()=>{motion.sinkSpeed=0;canvas.style.transform=''};
  function descendFrame(now){
-   if(state!=='reveal'||dive!==activeDive||round!==completedRound)return;
-   const elapsed=now-began, progress=Math.min(1,Math.max(0,(elapsed-DROP)/SINK));
-   // Gentle ease in and out, so the middle of the sink isn't a blur.
-   const eased=(1-Math.cos(Math.PI*progress))/2;
+   if(state!=='reveal'||dive!==activeDive||round!==completedRound){calm();return}
+   const elapsed=now-began, progress=clamp01((elapsed-DROP)/SINK);
+   const [eased,speed]=plummet(progress);
    const depth=Math.round(previous+meters*eased);
    app.querySelector('.gauge b').textContent=depth.toLocaleString()+' m';
+   flutter(guess,elapsed,progress,speed);
+   // Turbulence: the sea judders around the answer at full speed, and once more as it lands.
+   motion.sinkSpeed=progress<1?speed:0;
+   const landed=elapsed-DROP-SINK;
+   const jolt=!fxOn()?0:progress<1?speed*speed*(1.5+meters/220):landed<300?(1.5+meters/300)*(1-landed/300):0;
+   canvas.style.transform=jolt?`translate(${(Math.sin(now*.083)*jolt).toFixed(1)}px,${(Math.cos(now*.071)*jolt).toFixed(1)}px) scale(1.02)`:'';
    const showLines=elapsed<DROP+SINK+HOLD;
    draw(depth,showLines?previous:null);
    if(showLines)requestAnimationFrame(descendFrame);
+   else calm();
  }
  if(meters&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
    motion.fastUntil=performance.now()+DROP+SINK+HOLD;
@@ -637,13 +645,29 @@ requestAnimationFrame(ambient);
 // diveAt, the first round's plunge from the boat (3 s, the arrival countdown); transitAt, the swim
 // down between later rounds (3 s); ascent, the climb back to the surface behind the results.
 // drift accumulates the marine snow's travel so each swim down keeps it streaming without a jump.
-const motion={diveAt:0,transitAt:-1e9,drift:0,ascent:null,fastUntil:0};
+const motion={diveAt:0,transitAt:-1e9,drift:0,ascent:null,fastUntil:0,sinkSpeed:0};
 const DRIFT=320;
 const clamp01=v=>Math.min(1,Math.max(0,v));
 const easeInOut=v=>v<.5?4*v*v*v:1-(-2*v+2)**3/2;
 const easeOut=v=>1-(1-v)**3;
 const easeIn=v=>v*v*v;
 const lerp=(a,b,k)=>a+(b-a)*k;
+// The answer's sink: it starts slow, accelerates hard to top speed 42% of the way down, then brakes into
+// the landing. Returns [distance covered, speed from 0 to 1] for progress u from 0 to 1.
+const PEAK=.42;
+const plummet=u=>u<PEAK?[PEAK*(u/PEAK)**3,(u/PEAK)**2]:[1-(1-PEAK)*((1-u)/(1-PEAK))**3,((1-u)/(1-PEAK))**2];
+// The sinking answer moves like a flat object in water: it swings side to side like a falling leaf,
+// tipping toward the way it glides and lifting a little at each end of a swing, wider at speed, and
+// settles level on the depth marker as it lands.
+function flutter(el,elapsed,u,speed){
+ if(!el)return;
+ const settle=clamp01((elapsed-120)/450)*(1-easeInOut(clamp01((u-.65)/.35)));
+ const phase=elapsed/1150*Math.PI*2, amp=Math.min(46,innerWidth*.09)*settle*(.65+.35*speed);
+ const x=amp*Math.sin(phase), lift=-amp*.22*Math.sin(phase)**2, tilt=settle*(10+6*speed)*Math.cos(phase);
+ el.style.transform=settle?`translate(calc(-50% + ${x.toFixed(1)}px),calc(-50% + ${lift.toFixed(1)}px)) rotate(${tilt.toFixed(2)}deg)`:'';
+}
+// Pixels per 100 m on the canvas: the depth ruler, tier lines, event objects and marine snow all use it.
+const depthStep=h=>Math.max(80,h*.22);
 function startAscent(from){
  const rise=2.6+Math.min(6,from/1200);
  motion.ascent={at:performance.now(),from,rise,splashed:false,gauge:app.querySelector('.ascentGauge'),shown:null};
@@ -789,7 +813,7 @@ function draw(displayDepth=score,descentStart=null){
        g.font='15px VT323,monospace';g.fillStyle='#608495';
        g.fillText(depth>=4000?'ABYSSAL ZONE':depth>=1000?'MIDNIGHT ZONE':'TWILIGHT ZONE',Math.min(w*.08,54),h*.62);
      }
-     const step=Math.max(46,h*.12), marker=h*.42;
+     const step=depthStep(h), marker=h*.42;
      // Sunbeams fade out through the twilight zone; below it, bioluminescent sparks pulse.
      if(depth<700){
        g.save();g.globalAlpha=.05*(1-depth/700);g.fillStyle='#bfe8ff';
@@ -825,9 +849,10 @@ function draw(displayDepth=score,descentStart=null){
  if(surface||inDive){
    // Marine snow drifts slowly and streams upward past the sub as it sinks.
    const swim=motion.drift-(1-easeInOut(transit))*DRIFT;
-   const top=surface?water:0,span=surface?h-water:h,rise=inDive&&!surface?displayDepth*Math.max(46,h*.12)/100+swim:0;
+   const top=surface?water:0,span=surface?h-water:h,rise=inDive&&!surface?displayDepth*depthStep(h)/100+swim:0;
    if(span>2)for(let i=0;i<115;i++){const x=((i*2333+92)%997)/997*w+Math.sin(t*.3+i)*4,y=top+((((i*2657+59)%991)/991*span-rise*(.4+i%3*.2)-t*(2+i%4))%span+span)%span;rect(x,y,i%5===0?2:1,i%5===0?2:1,i%7===0?'#78bce852':'#468bb52b')}
    if(inDive&&transit<1)drawStreaks(g,w,h,t,Math.sin(Math.PI*transit),1);
+   if(inDive&&motion.sinkSpeed>0)drawStreaks(g,w,h,t,motion.sinkSpeed,1);
    if(rising)drawStreaks(g,w,h,t,rising,-1);
    if(surface){
      // Bubbles from the boat's hull, and a little krill swarm under the swell.
