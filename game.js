@@ -31,6 +31,15 @@ if(location.hash.startsWith('#carry=')){
 }
 const read=(key,fallback)=>{try{return JSON.parse(localStorage.getItem('scioly-'+key))??fallback}catch{return fallback}};
 const save=(key,value)=>{try{localStorage.setItem('scioly-'+key,JSON.stringify(value))}catch{}};
+// A Daily in progress is saved after every step, with the current round's clock, so reloading the page
+// resumes the same dive (and the same deadline) instead of starting a fresh one. Cleared when it finishes.
+const progressKey=d=>'scioly-progress-'+d;
+try{for(const key of Object.keys(localStorage))if(key.startsWith('scioly-progress-')&&key!==progressKey(day))localStorage.removeItem(key)}catch{}
+function saveProgress(timing){
+ if(mode!=='Daily')return;
+ const stored=answers.map(({bank,...entry})=>document.documentElement.hasAttribute('data-static-game')?entry:{...entry,bank});
+ save('progress-'+seed,{dive,score,round,receipts,answers:stored,...timing});
+}
 const preferences=read('settings',{sound:false,scan:true,color:'#4de3ff'});
 let seed, firstEvent, dive, receipts, profile, timer, round=0, score=0, answers=[], session=[], mode='', state='home', deadline=0;
 const chip=(url,label)=>'<a class="chip" href="'+sitePath(url)+'">'+label+'</a>';
@@ -119,7 +128,7 @@ function home(){
 let factTimer;
 const oceanFacts=['Sperm whales hunt giant squid in deep water below the surface zone.','Krill glow: rows of light organs let them flash blue-green in the dark.','Sunlight fades out by about 200 m. Below 1,000 m lies the midnight zone.','Water pressure climbs about one atmosphere for every 10 m you sink.','Red light is absorbed first, so red deep-sea animals look black down there.','Challenger Deep, in the Mariana Trench, is nearly 11,000 m down.','An anglerfish’s lure is a fin spine tipped with glowing bacteria.','Octopuses have three hearts and blue, copper-based blood.'];
 
-function begin(diveSeed,kind,first){
+function begin(diveSeed,kind,first,resume){
  if(!modeAllowed(kind))return;
  clearInterval(timer);
  state='play'; mode=kind; score=0; round=0; answers=[]; receipts=[];
@@ -133,7 +142,29 @@ function begin(diveSeed,kind,first){
  // Start fetching all seven answer lists now, so judging an answer never waits on the network.
  for(const item of session)loadBank(item).catch(()=>{});
  document.body.classList.remove('surface');
+ if(resume){
+   ({dive,score,receipts}=resume);
+   answers=resume.answers;
+   motion.drift=Math.max(0,resume.round)*DRIFT;
+   // Reloaded mid-round: the same prompt comes back with the clock it already had.
+   if(resume.deadline&&resume.round===answers.length){round=resume.round;play(resume);return}
+   // Reloaded between rounds: wait on a Descend button, as after a reveal.
+   round=answers.length-1;state='reveal';
+   app.innerHTML=`<section class="diveScreen" style="--rarity:${tierColors[30]}">${diveHud()}<div class="revealStage"><div class="revealCard" role="status"><p class="event">DIVE RESUMED</p><h1 class="resumeTitle">Event ${round+1} of 7 done</h1><p class="catchDistance">${score.toLocaleString()} m down</p></div></div>
+     <div class="descendDock">${button(round===6?'SURFACE FOR RESULTS ↑':'DESCEND ▼','next','descend')}</div></section>`;
+   app.querySelector('[data-action=next]').focus();
+   draw();
+   return;
+ }
  play();
+}
+// Today's unfinished Daily, if any, in a form begin() can pick up.
+function savedProgress(){
+ if(endless||!modeAllowed('Daily')||read('daily-'+day,null))return null;
+ const progress=read('progress-'+day,null);
+ if(!progress||typeof progress.dive!=='string'||!Array.isArray(progress.answers)||!Array.isArray(progress.receipts))return null;
+ if(!progress.deadline&&!progress.answers.length)return null;
+ return progress;
 }
 // One line of color for each tier on the reveal card and the results key.
 const tierLines={10:'The whole ocean thought of this one.',15:'A sideways answer that still counts.',30:'Swimming with the crowd.',60:'Few divers make it down this far.',85:'Barely any light reaches here.',100:'The answer hidden at the very bottom.'};
@@ -158,17 +189,18 @@ function diveHud(){
  </div>`;
 }
 
-function play(){
+function play(resumed){
  const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
- const arrival=reduced?0:3000;
- const readyAt=Date.now()+arrival;
+ const readyAt=resumed?.readyAt??Date.now()+(reduced?0:3000);
+ const arrival=Math.max(0,readyAt-Date.now());
  // Phones only open the keyboard when an input is focused during the tap itself, so on touch screens the
  // answer box takes focus right away (this runs inside the Begin or Descend tap) but the dock stays
  // invisible (.waiting) until the clock starts, with only the countdown line showing in its place.
  // Typing is blocked until then. Elsewhere the dock is simply hidden during the countdown.
  const touch=!matchMedia('(pointer:fine)').matches,early=Boolean(arrival&&touch);
  state=arrival?'descending':'play';
- deadline=readyAt+25000;
+ deadline=resumed?.deadline??readyAt+25000;
+ saveProgress({readyAt,deadline});
  const {event,prompt}=session[round];
  const [question,wordRule]=prompt.split('\n');
  app.innerHTML=`<section class="diveScreen playing">${diveHud()}
@@ -211,7 +243,7 @@ function play(){
  if(touch||!arrival)app.querySelector('input').focus({preventScroll:true});
  // The first round plunges from the boat and later rounds swim down; both run the 3 s arrival and
  // are painted from motion's clock by the ambient loop at full frame rate (see draw()).
- if(arrival){
+ if(arrival&&!resumed){
    const start=performance.now();
    if(round===0)motion.diveAt=start;
    else{motion.drift+=DRIFT;motion.transitAt=start}
@@ -281,9 +313,9 @@ async function submit(answer){
  score+=meters;
  receipts.push(verdict.receipt);
  answers.push({bank:question.bank??verdict.bank,event:question.event,prompt:question.prompt,answer,points:meters,label:verdict.canonical||answer||undefined,judged:verdict.judged||undefined,status:verdict.status});
+ saveProgress({});
  tone(meters>0?500:190);
- // Answers accepted by the AI judge (not on the list) say so, since no editor rated them.
- const outcome=meters?tierNames[verdict.points]+(verdict.judged?' · AI-checked':''):verdict.status==='unverified'?'Could not verify':answer?'Not accepted':Date.now()>=deadline?'Time’s up':'Round skipped';
+ const outcome=meters?tierNames[verdict.points]:verdict.status==='unverified'?'Could not verify':answer?'Not accepted':Date.now()>=deadline?'Time’s up':'Round skipped';
  const examples=verdict.examples.map(escapeText).join(' · ');
  // The sink takes longer the farther it goes (about 1.7 s for 100 m, 3.5 s for 1,000 m), so the event
  // objects passing by can be seen. --land and --fade time the sinking answer and the card to it.
@@ -294,6 +326,7 @@ async function submit(answer){
      <div class="catchMark" aria-hidden="true"><span>${({10:'✧',15:'✶',30:'🐟',60:'🪸',85:'🐙',100:'🦐'})[verdict.points]||'◇'}</span><i></i><i></i><i></i></div>
      <p class="event">${question.event} ${typeBadge(question.event)}</p><h1>${outcome}</h1>
      ${answer?`<p class="catchAnswer">“${escapeText(answer)}”</p>`:''}
+     ${meters&&verdict.judged?'<p class="aiNote">AI-checked</p>':''}
      <p class="catchDistance">+${verdict.points} PTS <span>·</span> sink ${meters.toLocaleString()} m</p>
      ${meters?`<p class="catchLine">${tierLines[verdict.points]}</p>`:''}
      ${verdict.fact?`<p class="catchFact"><b>Fun fact</b>${escapeText(verdict.fact)}</p>`:''}
@@ -512,6 +545,7 @@ async function finish(){
    result.streak=saved.streak=previous?.day===seed?previous.count:previous?.day===seed-1?previous.count+1:1;
    save('streak',{day:seed,count:result.streak});
    save('daily-'+seed,saved);
+   try{localStorage.removeItem(progressKey(seed))}catch{}
  }
  const logEntry={...saved,answers:saved.answers.map(({bank,...entry})=>entry)};
  save('log',[logEntry,...read('log',[])].slice(0,25));
@@ -843,7 +877,10 @@ if(viewport){
 let resizeQueued=false;
 window.addEventListener('resize',()=>{if(resizeQueued)return;resizeQueued=true;requestAnimationFrame(()=>{resizeQueued=false;draw()})});
 startAmbient();
-home();
+// A reload during today's Daily goes straight back into it.
+const unfinished=savedProgress();
+if(unfinished)begin(day,'Daily',undefined,unfinished);
+else home();
 updatePrefs();
 // Canvas text uses the pixel font; repaint once it has loaded (matters for reduced-motion still frames).
 document.fonts?.load('15px VT323').then(()=>draw(...sceneArgs)).catch(()=>{});
