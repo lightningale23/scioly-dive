@@ -1,7 +1,7 @@
 import {inject} from '@vercel/analytics';
 import {selection} from './selection.js';
 import {events,packs} from './client-catalog.js';
-import {dailyOnly,modeAllowed} from './features.js';
+import {dailyOnly,modeAllowed,judgeUrl} from './features.js';
 import {dailyDay,dailyStart,playDay} from './daily-clock.js';
 import {drawDeepObjects,drawSkyObjects,drawKrill} from './scene-art.js';
 import {drawDrifters,drawBoatTelescope,drawBuoy,drawKelp,drawCrystal,drawMolecules,drawSonar,drawSplash,splashWave,drawBubble,drawUnderLight,drawStreaks,drawVents} from './scene-fx.js';
@@ -918,17 +918,56 @@ let resizeQueued=false;
 window.addEventListener('resize',()=>{if(resizeQueued)return;resizeQueued=true;requestAnimationFrame(()=>{resizeQueued=false;draw()})});
 startAmbient();
 // A reload during today's Daily goes straight back into it.
-const unfinished=savedProgress();
-if(unfinished)begin(day,'Daily',undefined,unfinished);
-else home();
-if(devMode)import('./dev-tools.js').then(({mountDevTools})=>mountDevTools({
- day,dev,loadBank,tierNames,tierColors,
+function start(){
+ const unfinished=savedProgress();
+ if(unfinished)begin(day,'Daily',undefined,unfinished);
+ else home();
+}
+// /dev asks for a password, which only the server checks (api/dive.js). Once it is accepted, an HttpOnly
+// cookie lets the server send the tools' code (dev-tools.js), which is not in this bundle.
+const devPost=body=>fetch('/api/dive',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),credentials:'same-origin',signal:AbortSignal.timeout(15000)});
+async function unlockDev(){
+ let response;
+ try{response=await devPost({action:'dev-tools'})}catch{return devGate('The server did not answer. Try again.')}
+ if(response.status===401)return devGate();
+ if(!response.ok)return devGate('The dev tools are unavailable right now ('+response.status+').');
+ const url=URL.createObjectURL(new Blob([(await response.json()).source],{type:'text/javascript'}));
+ let tools;
+ try{tools=await import(url)}catch(error){return devGate('The dev tools failed to load: '+error.message)}
+ finally{URL.revokeObjectURL(url)}
+ start();
+ mountDevTools(tools.mountDevTools);
+}
+function devGate(message=''){
+ state='locked';
+ app.innerHTML='<section class="center devGate"><h1>DEV ACCESS</h1><form><label for="devPassword">Password</label><input id="devPassword" type="password" autocomplete="current-password" maxlength="128" required><button class="diveSubmit">UNLOCK</button><p role="status">'+escapeText(message)+'</p></form></section>';
+ const form=app.querySelector('form'),input=form.querySelector('input'),button=form.querySelector('button'),status=form.querySelector('p');
+ input.focus();
+ form.onsubmit=async e=>{
+   e.preventDefault();
+   button.disabled=true;status.textContent='Checking…';
+   try{
+     const response=await devPost({action:'dev-login',password:input.value});
+     if(response.ok){input.value='';status.textContent='Unlocked. Loading the tools…';unlockDev();return}
+     status.textContent=(await response.json().catch(()=>({}))).error||'Wrong password.';
+   }catch{status.textContent='The server did not answer. Try again.'}
+   button.disabled=false;input.select();
+ };
+ draw();
+}
+if(devMode)unlockDev();
+else start();
+function mountDevTools(mount){mount({
+ day,dev,loadBank,tierNames,tierColors,selection,events,dailyStart,playDay,judgeUrl,
+ guestApi:()=>import('./guest-api.js').then(module=>module.guestApi),
+ build:typeof __BUILD__==='string'?__BUILD__:'unbundled',
+ lock:()=>devPost({action:'dev-logout'}).finally(()=>location.reload()),
  view:()=>({state,seed,round,deadline,mode,score,answers:answers.length}),
  play:diveSeed=>{try{localStorage.removeItem(progressKey(diveSeed))}catch{}begin(diveSeed,'Daily')},
  showResult:d=>{const result=read('daily-'+d,null);if(result)results(result);return Boolean(result)},
  expire:()=>{if(state==='play'||state==='descending'){dev.frozen=null;deadline=Date.now()}},
  server:()=>api(),
-}));
+})}
 updatePrefs();
 // Canvas text uses the pixel font; repaint once it has loaded (matters for reduced-motion still frames).
 document.fonts?.load('15px VT323').then(()=>draw(...sceneArgs)).catch(()=>{});

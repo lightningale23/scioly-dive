@@ -1,25 +1,19 @@
-// Troubleshooting tools for the unlisted /dev page (loaded by game.js only there). The page runs the
-// real game with its own saves (scioly-dev-), so any Daily can be played again and again. Today's
-// answers are judged by the real server, other days' in the browser; dev dives never count toward
-// global stats.
-import {selection} from './selection.js';
-import {events} from './client-catalog.js';
-import {dailyStart,playDay} from './daily-clock.js';
-import {judgeUrl} from './features.js';
-
+// Troubleshooting tools for the unlisted /dev page. The page runs the real game with its own saves
+// (scioly-dev-), so any Daily can be played again and again. Today's answers are judged by the real
+// server, other days' in the browser; dev dives never count toward global stats.
+// This file is not part of the game bundle: api/dive.js sends it only after the dev password is
+// accepted (action dev-tools), and game.js runs it, so it imports nothing and gets all it needs in hooks.
 const esc=value=>String(value).replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
-const dateOf=d=>new Date(playDay(d)*86400000).toISOString().slice(0,10);
-// eslint-disable-next-line no-undef
-const build=typeof __BUILD__==='string'?__BUILD__:'unbundled';
-const lineup=d=>Array.from({length:7},(_,i)=>{
-  const [eventIndex,index]=selection(events,d,i,undefined,'Daily');
-  const [event,rows]=events[eventIndex];
-  const row=rows[index];
-  return typeof row==="string"?{event,prompt:row}:{event,...row};
-});
 
 export function mountDevTools(hooks){
-  const {day,dev,loadBank,tierNames,tierColors}=hooks;
+  const {day,dev,loadBank,tierNames,tierColors,selection,events,dailyStart,playDay,judgeUrl,guestApi,build}=hooks;
+  const dateOf=d=>new Date(playDay(d)*86400000).toISOString().slice(0,10);
+  const lineup=d=>Array.from({length:7},(_,i)=>{
+    const [eventIndex,index]=selection(events,d,i,undefined,'Daily');
+    const [event,rows]=events[eventIndex];
+    const row=rows[index];
+    return typeof row==='string'?{event,prompt:row}:{event,...row};
+  });
   let chosen=day,open=false,timer;
   document.title='ScioKrillion · dev';
   const tab=document.createElement('button');
@@ -76,7 +70,7 @@ export function mountDevTools(hooks){
         <div class="devRow"><button type="button" data-dev="clear-dev">CLEAR DEV SAVES</button><button type="button" data-dev="reset-real">RESET TODAY ON THE REAL SITE</button></div>
       </section>
       <section><h3>Errors (${dev.errors.length})</h3><pre class="devErrors">${esc(dev.errors.slice(-30).join('\n')||'None since this page loaded.')}</pre>
-        <div class="devRow"><button type="button" data-dev="copy">COPY DEBUG INFO</button></div></section>`;
+        <div class="devRow"><button type="button" data-dev="copy">COPY DEBUG INFO</button><button type="button" data-dev="lock">LOCK THIS DEVICE</button></div></section>`;
     const details=panel.querySelector('.devLineup');
     items.forEach((item,i)=>Promise.resolve(loadBank(item)).then(bank=>{
       const slot=details.children[i].querySelector('em');
@@ -96,6 +90,7 @@ export function mountDevTools(hooks){
     const action=e.target.closest('button')?.dataset.dev;
     if(!action)return;
     if(action==='close'){tab.click();return}
+    if(action==='lock'){if(confirm('Sign this browser out of the dev tools? The password will be needed again.'))hooks.lock();return}
     if(action==='prev'||action==='next'||action==='today'){chosen=action==='today'?day:chosen+(action==='next'?1:-1);render();return}
     if(action==='play'){tab.click();hooks.play(chosen);return}
     if(action==='random'){tab.click();hooks.play(Math.floor(Math.random()*90000)+1000);return}
@@ -137,8 +132,8 @@ export function mountDevTools(hooks){
     if(!answer)return;
     out.textContent='Checking…';
     try{
-      const [{guestApi}]=await Promise.all([import('./guest-api.js'),loadBank(item)]);
-      const verdict=await guestApi({action:'validate',answer,prompt:item.prompt},item);
+      const [judge]=await Promise.all([guestApi(),loadBank(item)]);
+      const verdict=await judge({action:'validate',answer,prompt:item.prompt},item);
       out.innerHTML=verdict.status==='valid'
         ?`<b style="color:${tierColors[verdict.points]}">${esc(tierNames[verdict.points]||verdict.points)} (+${verdict.points})</b> · ${esc(verdict.canonical||answer)}${verdict.judged?' · AI-checked':''}`
         :verdict.status==='suggestion'?'Did you mean <b>'+esc(verdict.suggestion)+'</b>?'

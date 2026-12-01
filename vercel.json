@@ -3,7 +3,8 @@
   "outputDirectory": "dist",
   "functions": {
     "api/dive.js": {
-      "maxDuration": 20
+      "maxDuration": 20,
+      "includeFiles": "dev-tools.js"
     },
     "api/judge.js": {
       "maxDuration": 15

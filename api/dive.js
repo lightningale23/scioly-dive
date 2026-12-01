@@ -6,6 +6,25 @@ import { account, data, durable, equal, hash, passwordHash, salt, sign, today, v
 import { JUDGMENT_CACHE, cachedPoints, judgeAnswer } from '../judge.js';
 import { isClosedList } from '../catalog-data/closed-lists.js';
 import { DAY_MS } from '../daily-clock.js';
+import { readFile } from 'node:fs/promises';
+import { scrypt } from 'node:crypto';
+
+// The /dev page's password. This repository is public, so neither the password nor anything that
+// opens the page is stored here: only the SHA-256 of a slow scrypt key derived from the password.
+// Signing in derives that key and checks its hash; the key then becomes the HttpOnly dive_dev cookie,
+// and the tools' code (dev-tools.js) is sent only to a request carrying it. Set DEV_KEY_HASH (and
+// DEV_SALT) in Vercel's environment variables to change the password without a commit.
+const DEV_SALT = process.env.DEV_SALT || '5534ea98199fdf7075341ff92e44eec2';
+const DEV_KEY_HASH = process.env.DEV_KEY_HASH || 'f6dcb85152269240b11aef8e6c2c80692958492fd334a3a40b7db913e45aefec';
+const devKey = password => new Promise((resolve, reject) => scrypt(password, DEV_SALT, 32,
+  { N: 1 << 16, r: 8, p: 1, maxmem: 160 * 1024 * 1024 }, (error, key) => error ? reject(error) : resolve(key.toString('hex'))));
+const devAllowed = req => {
+  const key = /(?:^|;\s*)dive_dev=([a-f0-9]{64})(?:;|$)/.exec(req.headers.cookie || '')?.[1];
+  return Boolean(key) && equal(hash(key), DEV_KEY_HASH);
+};
+let devSource;
+const loadDevSource = async () => devSource ??= await readFile(new URL('../dev-tools.js', import.meta.url), 'utf8')
+  .catch(() => readFile(process.cwd() + '/dev-tools.js', 'utf8'));
 
 async function validate(body) {
   const { seed, round, mode, answer, first, dive } = body;
@@ -106,6 +125,26 @@ export default async function handler(req, res) {
       return reply(result ? 200 : 400, result ?? { error: 'Invalid dive request' });
     }
     const secure = process.env.VERCEL ? '; Secure' : '';
+    if (body.action === 'dev-tools') {
+      if (!devAllowed(req)) return reply(401, { error: 'Password required.' });
+      return reply(200, { source: await loadDevSource() });
+    }
+    if (body.action === 'dev-logout') {
+      res.setHeader('Set-Cookie', 'dive_dev=; Max-Age=0; Path=/api; HttpOnly; SameSite=Strict' + secure);
+      return reply(200, { ok: true });
+    }
+    if (body.action === 'dev-login') {
+      if (typeof body.password !== 'string' || !body.password || body.password.length > 128) return reply(400, { error: 'Enter the password.' });
+      // At most 10 tries per address every 10 minutes.
+      const address = String(req.headers['x-forwarded-for'] || req.socket?.remoteAddress || '').split(',')[0].trim();
+      const tries = await data('INCR', 'devlogin:' + hash(address)).catch(() => 1);
+      if (tries === 1) await data('EXPIRE', 'devlogin:' + hash(address), 600).catch(() => {});
+      if (tries > 10) return reply(429, { error: 'Too many tries. Wait 10 minutes.' });
+      const key = await devKey(body.password);
+      if (!equal(hash(key), DEV_KEY_HASH)) return reply(401, { error: 'Wrong password.' });
+      res.setHeader('Set-Cookie', 'dive_dev=' + key + '; Max-Age=2592000; Path=/api; HttpOnly; SameSite=Strict' + secure);
+      return reply(200, { ok: true });
+    }
     const cookie = 'dive_account=';
     const flags = '; Path=/; HttpOnly; SameSite=Strict' + secure;
     if (body.action === 'signout') {
