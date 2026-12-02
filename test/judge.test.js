@@ -18,7 +18,7 @@ test('the AI judge only rules on unlisted answers to current Dailies, once per a
   globalThis.fetch = async (url, options) => {
     const {answer} = JSON.parse(JSON.parse(options.body).contents[0].parts[0].text);
     asked.push(answer);
-    const verdict = {'moment arn': {valid: true, tier: 'rare', correction: 'Moment arm'}, 'qwerty': {valid: true, tier: 'deep', correction: 'pyroxene'},
+    const verdict = {'moment arn': {spelling: 'Moment arm', valid: true, tier: 'rare'}, 'qwerty': {spelling: 'quartz wedge', valid: true, tier: 'deep'},
       'bronchogenic cyst': {valid: true}, 'pumice stone': {valid: true, tier: 'rare'}, 'lever arm': {valid: true, tier: 'schooler'}}[answer] ?? {valid: false};
     return new Response(JSON.stringify({candidates: [{content: {parts: [{text: JSON.stringify(verdict)}]}}]}));
   };
@@ -50,9 +50,9 @@ test('the AI judge only rules on unlisted answers to current Dailies, once per a
     assert.equal(typo.json.status, 'suggestion');
     const confirmed = await call(handler, {prompt: open.prompt, answer: typo.json.suggestion});
     assert.equal(confirmed.json.status, 'valid');
-    // A "correction" that is really a different answer is refused.
-    const swapped = await call(handler, {prompt: open.prompt, answer: 'qwerty'});
-    assert.equal(swapped.json.status, 'invalid');
+    // A distant respelling (an abbreviation spelled out) accepts the answer as typed.
+    const expanded = await call(handler, {prompt: open.prompt, answer: 'qwerty'});
+    assert.deepEqual([expanded.json.status, expanded.json.points], ['valid', 85]);
     assert.deepEqual(asked.slice(4), ['moment arn', 'qwerty'], 'the confirmed spelling never reaches the AI');
 
     // A closed list (fixed official answers) never reaches the AI. Checked on days that have one.

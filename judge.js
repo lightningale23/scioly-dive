@@ -12,7 +12,7 @@ import {closeSpelling, fitsLetterRule, matchAnswer, normalize} from './matching.
 
 export const AI_POINTS = {schooler: 30, rare: 60, deep: 85};
 // Cached verdicts live under this prefix. Bump it when the judge's tiers change, so every answer is judged again.
-export const JUDGMENT_CACHE = 'judgment:v4:';
+export const JUDGMENT_CACHE = 'judgment:v5:';
 export const AI_DEFAULT_POINTS = AI_POINTS.deep;
 
 const instructions = 'You judge answers in a Science Olympiad trivia game. The user message is a JSON object with a prompt '
@@ -25,12 +25,12 @@ const instructions = 'You judge answers in a Science Olympiad trivia game. The u
   + 'a core, textbook answer that nearly all of them would think of quickly (a basic term taught in any introduction to '
   + 'the topic); "rare" if most of them would know it and it is a fairly standard answer, but not among the first that '
   + 'come to mind; otherwise "deep" (a specialist or obscure answer). When in doubt between two tiers, choose the deeper '
-  + 'one. If the answer is a misspelling of a valid answer (a typo or phonetic slip, not an accepted alternate spelling), '
-  + 'judge the answer the player meant and add "correction" with its correct spelling, for example '
-  + '{"valid": true, "tier": "deep", "correction": "chalcopyrite"}. Only correct the spelling of the same answer, never '
-  + 'swap in a different answer; if you cannot tell which answer was meant, reply {"valid": false}. '
-  + 'Reply with only a JSON object: {"valid": true, "tier": "schooler"}, {"valid": true, "tier": "rare"}, '
-  + '{"valid": true, "tier": "deep"} or {"valid": false}, plus "correction" when needed.';
+  + 'one. Also give "spelling": the answer the player meant, written with its standard spelling. If the answer is '
+  + 'already spelled correctly (including accepted alternate spellings, abbreviations and capitalization), repeat it as typed; '
+  + 'if it has a typo or phonetic slip, give the correct spelling of that same answer, for example "mucociliary '
+  + 'escalator" for "mucocilliary escalator". Never swap in a different answer; if you cannot tell which answer was meant, '
+  + 'it is invalid. Judge validity and tier for the correctly spelled answer. Reply with only a JSON object such as '
+  + '{"spelling": "...", "valid": true, "tier": "rare"} or {"spelling": "...", "valid": false}.';
 
 // The user message: the prompt, its rules scope when it has one, and the answer.
 const message = (prompt, answer) => JSON.stringify({prompt, scope: judgeScope(prompt), answer});
@@ -47,7 +47,8 @@ async function gemini(prompt, answer) {
       generationConfig: {
         // Room for models that reason before answering; the reply itself is a few tokens.
         temperature: 0, maxOutputTokens: 2048, responseMimeType: 'application/json',
-        responseSchema: {type: 'OBJECT', properties: {valid: {type: 'BOOLEAN'}, tier: {type: 'STRING', enum: ['schooler', 'rare', 'deep']}, correction: {type: 'STRING'}}, required: ['valid']},
+        responseSchema: {type: 'OBJECT', properties: {spelling: {type: 'STRING'}, valid: {type: 'BOOLEAN'}, tier: {type: 'STRING', enum: ['schooler', 'rare', 'deep']}},
+        required: ['spelling', 'valid'], propertyOrdering: ['spelling', 'valid', 'tier']},
       },
     }),
   });
@@ -90,25 +91,27 @@ export const judgeConfigured = () => Boolean(process.env.GEMINI_API_KEY
 // when the provider fails.
 export async function judgeAnswer(prompt, answer) {
   if (!judgeConfigured()) return null;
-  const {valid, tier, correction} = await (process.env.GEMINI_API_KEY ? gemini : azure)(prompt, answer);
+  const {valid, tier, spelling} = await (process.env.GEMINI_API_KEY ? gemini : azure)(prompt, answer);
   if (typeof valid !== 'boolean') throw new Error('Invalid answer judgment');
   if (!valid) return '0';
   const points = String(Object.hasOwn(AI_POINTS, tier) ? AI_POINTS[tier] : AI_DEFAULT_POINTS);
-  const fixed = typeof correction === 'string' ? correction.replace(/\s+/g, ' ').trim().slice(0, 80) : '';
+  const fixed = typeof spelling === 'string' ? spelling.replace(/\s+/g, ' ').trim().slice(0, 80) : '';
   return normalize(fixed) && normalize(fixed) !== normalize(answer) ? points + '>' + fixed : points;
 }
 // Cached verdicts are '0' (invalid), '30', '60', '85' or one of those with '>spelling'; older caches stored 'valid' or 'invalid'.
 export const cachedPoints = verdict => verdict === 'valid' ? AI_DEFAULT_POINTS : verdict === 'invalid' ? 0 : Number(String(verdict).split('>')[0]) || 0;
 
 // What a verdict means for this answer: accepted ({points}), rejected ({points: 0}), or a corrected
-// spelling to suggest ({suggestion, points, listed}). A correction is offered only when it is plausibly
-// the same word mistyped and fits the letter rule; otherwise the typed answer is not accepted. When the
-// correction is on the prompt's list, the list's spelling is suggested (listed: true).
+// spelling to suggest ({suggestion, points, listed}). A respelling is suggested only when it is plausibly
+// the same word mistyped; a distant one ("ATP" given as "adenosine triphosphate") just accepts the answer
+// as typed. A fix that breaks the letter rule means the answer is not accepted. When the fix is on the
+// prompt's list, the list's spelling is suggested (listed: true).
 export function ruling(verdict, {bank, prompt, answer}) {
   const points = cachedPoints(verdict);
   const correction = String(verdict).split('>').slice(1).join('>');
   if (!points || !correction) return {points};
-  if (!closeSpelling(answer, correction) || !fitsLetterRule(prompt, correction)) return {points: 0};
+  if (!closeSpelling(answer, correction)) return {points};
+  if (!fitsLetterRule(prompt, correction)) return {points: 0};
   const {match} = matchAnswer(bank, correction, prompt);
   return {suggestion: match?.canonical ?? correction, points, listed: Boolean(match)};
 }
