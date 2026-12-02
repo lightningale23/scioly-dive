@@ -3,7 +3,7 @@ import { normalize, questionFor } from '../answer-bank.js';
 import { packs } from '../prompts.js';
 import { modeAllowed } from '../features.js';
 import { account, data, durable, equal, hash, passwordHash, salt, sign, today, verify } from '../dive-storage.js';
-import { JUDGMENT_CACHE, cachedPoints, judgeAnswer } from '../judge.js';
+import { judgeAnswer, judgmentKey, ruling } from '../judge.js';
 import { isClosedList } from '../catalog-data/closed-lists.js';
 import { DAY_MS } from '../daily-clock.js';
 import { readFile } from 'node:fs/promises';
@@ -45,18 +45,27 @@ async function validate(body) {
   let status = answer ? 'invalid' : 'skipped';
   if (match) status = 'valid';
   else if (normalized && !/^\d+$/.test(bank[0].canonical) && !isClosedList(prompt)) {
-    const key = JUDGMENT_CACHE + hash(JSON.stringify([prompt, normalized]));
+    const key = judgmentKey(hash, prompt, answer);
     try {
       let verdict = await data('GET', key);
       if (verdict == null) {
         const judged = await judgeAnswer(prompt, answer);
         if (judged != null) {
-          await data('SET', key, String(judged), 'NX');
-          verdict = await data('GET', key) ?? String(judged);
+          await data('SET', key, judged, 'NX');
+          verdict = await data('GET', key) ?? judged;
         }
       }
-      status = verdict == null ? 'unverified' : cachedPoints(verdict) ? 'valid' : 'invalid';
-      if (status === 'valid') points = cachedPoints(verdict);
+      if (verdict == null) status = 'unverified';
+      else {
+        const ruled = ruling(verdict, { bank, prompt, answer });
+        if (ruled.suggestion) {
+          // The AI took it for a misspelling: suggest the fix, already judged, so confirming it is instant.
+          if (!ruled.listed) await data('SET', judgmentKey(hash, prompt, ruled.suggestion), String(ruled.points), 'NX');
+          return { status: 'suggestion', suggestion: ruled.suggestion };
+        }
+        status = ruled.points ? 'valid' : 'invalid';
+        points = ruled.points;
+      }
     } catch {
       status = 'unverified';
     }

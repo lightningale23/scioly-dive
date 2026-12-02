@@ -21,7 +21,9 @@ export function guestApi(body,question) {
     // Fixed official lists (catalog-data/closed-lists.js) never go to the AI judge.
     if(!judgeUrl||isClosedList(question.prompt))return {status:'invalid'};
     // Only this path is asynchronous; api() in game.js awaits either kind of result.
-    return askJudge(question.prompt,body.answer).then(verdict=>verdict.status!=='valid'
+    return askJudge(question.prompt,body.answer).then(verdict=>verdict.status==='suggestion'&&typeof verdict.suggestion==='string'
+      ?{status:'suggestion',suggestion:verdict.suggestion}
+      :verdict.status!=='valid'
       ?{status:verdict.status==='unverified'?'unverified':'invalid'}
       :{status:'valid',points:verdict.points,canonical:verdict.canonical,judged:verdict.judged,examples:bank.slice(0,3).map(entry=>entry.canonical)});
   }

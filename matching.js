@@ -26,6 +26,20 @@ const fold=key=>key.replace(/ph/g,'f').replace(/ck/g,'k').replace(/qu/g,'kw').re
 // Typos allowed: about one per three letters, none under four letters.
 const allowance=length=>length<4?0:length<6?1:length<9?2:length<13?3:4;
 
+// Whether two spellings could be the same word with typos: at most about two letters in five differ.
+export function closeSpelling(a,b){
+  const x=normalize(a),y=normalize(b);
+  if(!x||!y)return false;
+  const limit=Math.max(2,Math.floor(Math.max(x.length,y.length)*0.4));
+  return Math.min(distance(x,y),distance(fold(x),fold(y)))<=limit;
+}
+export function fitsLetterRule(prompt,answer){
+  const rule=prompt.match(/\n(Start with|End with|Include) the letter ([A-Z])/);
+  if(!rule)return true;
+  const spelling=normalize(answer),letter=rule[2].toLowerCase();
+  return rule[1]==='Include'?spelling.includes(letter):rule[1]==='Start with'?spelling.startsWith(letter):spelling.endsWith(letter);
+}
+
 const indexes=new WeakMap();
 function indexFor(bank){
   let index=indexes.get(bank);
