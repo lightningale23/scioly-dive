@@ -21,6 +21,11 @@ function distance(a,b) {
   return previous[b.length];
 }
 
+// Sound-alike spellings ("sulfer" for "sulphur", "fosforous") fold together before comparing.
+const fold=key=>key.replace(/ph/g,'f').replace(/ck/g,'k').replace(/qu/g,'kw').replace(/ae|oe/g,'e').replace(/y/g,'i').replace(/z/g,'s').replace(/(.)\1+/g,'$1');
+// Typos allowed: about one per three letters, none under four letters.
+const allowance=length=>length<4?0:length<6?1:length<9?2:length<13?3:4;
+
 const indexes=new WeakMap();
 function indexFor(bank){
   let index=indexes.get(bank);
@@ -34,7 +39,7 @@ function indexFor(bank){
       const key=normalize(name);
       if(!exact.has(key))exact.set(key,entry);
       if(!byLength.has(key.length))byLength.set(key.length,[]);
-      byLength.get(key.length).push([key,entry]);
+      byLength.get(key.length).push([key,entry,fold(key)]);
     }
   }
   for(const entry of bank)exact.set(normalize(entry.canonical),entry);
@@ -81,15 +86,21 @@ export function matchAnswer(bank,answer,prompt=''){
       if(match)return {match};
     }
   }
-  const threshold=guess.length<4?0:guess.length<8?1:2;
+  const threshold=allowance(guess.length);
   if(!threshold)return {};
-  let best=threshold+1,suggestion,ambiguous=false;
-  for(let length=Math.max(4,guess.length-threshold);length<=guess.length+threshold;length++){
-    for(const [key,entry] of byLength.get(length)??[]){
-      const d=distance(guess,key);
-      if(d>threshold)continue;
-      if(d<best){best=d;suggestion=entry;ambiguous=false;}
-      else if(d===best && suggestion!==entry)ambiguous=true;
+  // A sound-alike slip costs half an edit. Ties go to a spelling with the same first letter
+  // (players rarely miss that), then the closer length; a tie that remains suggests nothing.
+  const folded=fold(guess);
+  let best=[threshold+1],suggestion,ambiguous=false;
+  for(let length=Math.max(4,guess.length-threshold-1);length<=guess.length+threshold+1;length++){
+    for(const [key,entry,foldedKey] of byLength.get(length)??[]){
+      if(Math.abs(key.length-guess.length)>threshold+1)continue;
+      const d=Math.min(distance(guess,key),distance(folded,foldedKey)+0.5);
+      if(d>threshold||d>allowance(key.length))continue;
+      const rank=[d,Number(key[0]!==guess[0]),Math.abs(key.length-guess.length)];
+      const order=rank.findIndex((value,i)=>value!==best[i]);
+      if(order<0){if(suggestion!==entry)ambiguous=true;continue}
+      if(rank[order]<(best[order]??Infinity)){best=rank;suggestion=entry;ambiguous=false}
     }
   }
   return {suggestion:ambiguous?undefined:suggestion?.canonical};
