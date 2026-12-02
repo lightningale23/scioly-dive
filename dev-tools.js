@@ -64,6 +64,7 @@ export function mountDevTools(hooks){
         <form class="devRow" data-dev="test"><select aria-label="Prompt to test">${items.map((item,i)=>`<option value="${i}">${i+1}. ${esc(item.event)}</option>`).join('')}</select><input data-dev="answer" placeholder="Answer…" autocomplete="off" aria-label="Answer to test"><button>CHECK</button></form>
         <output data-dev="verdict"></output>
       </section>
+      <section><h3>AI judge usage</h3><div data-dev-ai>Loading…</div><div class="devRow"><button type="button" data-dev="ai">REFRESH</button></div></section>
       <section><h3>Server</h3><div class="devRow"><button type="button" data-dev="ping">PING /api/dive</button></div><output data-dev="ping"></output></section>
       <section><h3>Saved in this browser</h3>
         <ul class="devStore">${storage()}</ul>
@@ -79,11 +80,35 @@ export function mountDevTools(hooks){
       const counts=Object.keys(tierNames).map(Number).filter(n=>bank.some(entry=>entry.points===n)).map(n=>`<span style="color:${tierColors[n]}">${tierNames[n]} ${bank.filter(entry=>entry.points===n).length}</span>`).join(' · ');
       slot.innerHTML=`${bank.length} answers · ${counts}<br>Krillion: <b>${krill?esc(krill.canonical):'none'}</b>${krill?.fact?' — '+esc(krill.fact):krill?' (no fact)':''}`;
     }).catch(()=>{details.children[i].querySelector('em').textContent='Answer list unavailable'}));
+    loadAi();
     clearInterval(timer);
     timer=setInterval(()=>{
       if(panel.hidden||!panel.isConnected){clearInterval(timer);return}
       panel.querySelector('[data-dev-status]').innerHTML=status();
     },500);
+  }
+
+  // The site's own count of AI judge calls (judge.js recordUsage). Google doesn't report remaining quota
+  // through the API, so the limits themselves are linked, not shown.
+  async function loadAi(){
+    const box=panel.querySelector('[data-dev-ai]');
+    if(!box)return;
+    box.textContent='Loading…';
+    let u;
+    try{u=await hooks.aiUsage()}catch(error){box.textContent='Could not load usage: '+error.message;return}
+    if(!box.isConnected)return;
+    const n=value=>Number(value).toLocaleString('en-US');
+    const ago=at=>{const m=Math.round((Date.now()-at)/60000);return m<1?'just now':m<60?m+' min ago':m<1440?Math.round(m/60)+' h ago':Math.round(m/1440)+' d ago'};
+    const [t]=u.days;
+    box.innerHTML=`<dl class="devStats">
+        <dt>Model</dt><dd>${u.configured?esc(u.provider+' · '+(u.model||'?')):'No AI key set (judging is off)'}</dd>
+        <dt>Today</dt><dd>${n(t.requests)} requests · ${n(t.judged)} answers judged · ${n(t.tokens)} tokens</dd>
+        <dt>Refused</dt><dd>${t.limited?`<b style="color:#ff7a7a">${n(t.limited)} rate-limited (429)</b>`:'0 rate-limited'} · ${n(t.errors)} failed</dd>
+        <dt>Per minute</dt><dd>${n(u.minute.now)} this minute · ${n(u.minute.previous)} last minute</dd>
+        <dt>Last error</dt><dd>${u.lastError?esc(ago(u.lastError.at)+': '+u.lastError.message):'none'}</dd>
+      </dl>
+      <ul class="devStore">${u.days.map(d=>`<li><span>day ${d.day}${d.day===day?' (today)':''}</span><b>${n(d.requests)} req · ${n(d.judged)} judged${d.limited?' · '+n(d.limited)+' × 429':''}</b></li>`).join('')}</ul>
+      <p>These are this site’s own counts (answers already judged are reused and cost nothing). Days reset at midnight Pacific, like Google’s daily quota. ${u.durable?'':'Storage isn’t durable here, so counts reset when the server restarts. '}Your actual limits and Google’s usage graphs: <a href="https://aistudio.google.com/" target="_blank" rel="noopener">Google AI Studio</a> (usage and rate limits) · <a href="https://ai.google.dev/gemini-api/docs/rate-limits" target="_blank" rel="noopener">limits by tier</a>.</p>`;
   }
 
   panel.addEventListener('click',async e=>{
@@ -96,6 +121,7 @@ export function mountDevTools(hooks){
     if(action==='random'){tab.click();hooks.play(Math.floor(Math.random()*90000)+1000);return}
     if(action==='result'){if(hooks.showResult(chosen))tab.click();else e.target.textContent='NO DEV RESULT FOR THIS DAY';return}
     if(action==='expire'){hooks.expire();tab.click();return}
+    if(action==='ai'){loadAi();return}
     if(action==='ping'){
       const out=panel.querySelector('output[data-dev=ping]'),start=performance.now();
       out.textContent='Pinging…';

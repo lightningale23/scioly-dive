@@ -55,6 +55,13 @@ test('the AI judge only rules on unlisted answers to current Dailies, once per a
     assert.deepEqual([expanded.json.status, expanded.json.points], ['valid', 85]);
     assert.deepEqual(asked.slice(4), ['moment arn', 'qwerty'], 'the confirmed spelling never reaches the AI');
 
+    // Every AI call is counted for the dev page.
+    const {aiUsage} = await import('../judge.js');
+    const usage = await aiUsage();
+    assert.equal(usage.days[0].requests, asked.length);
+    assert.equal(usage.days[0].judged, asked.length);
+    assert(usage.minute.now + usage.minute.previous >= asked.length);
+
     // A closed list (fixed official answers) never reaches the AI. Checked on days that have one.
     if (isClosedList(question.prompt)) {
       const closed = await call(handler, {prompt: question.prompt, answer: 'moonstone'});

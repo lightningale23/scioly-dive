@@ -1001,6 +1001,7 @@ function mountDevTools(mount){mount({
  showResult:d=>{const result=read('daily-'+d,null);if(result)results(result);return Boolean(result)},
  expire:()=>{if(state==='play'||state==='descending'){dev.frozen=null;deadline=Date.now()}},
  server:()=>api(),
+ aiUsage:()=>devPost({action:'dev-ai'}).then(response=>response.ok?response.json():Promise.reject(new Error('HTTP '+response.status))),
 })}
 updatePrefs();
 // Canvas text uses the pixel font; repaint once it has loaded (matters for reduced-motion still frames).

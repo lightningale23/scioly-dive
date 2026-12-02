@@ -3,7 +3,7 @@ import { normalize, questionFor } from '../answer-bank.js';
 import { packs } from '../prompts.js';
 import { modeAllowed } from '../features.js';
 import { account, data, durable, equal, hash, passwordHash, salt, sign, today, verify } from '../dive-storage.js';
-import { judgeAnswer, judgmentKey, ruling } from '../judge.js';
+import { aiUsage, judgeAnswer, judgmentKey, ruling } from '../judge.js';
 import { isClosedList } from '../catalog-data/closed-lists.js';
 import { DAY_MS } from '../daily-clock.js';
 import { readFile } from 'node:fs/promises';
@@ -137,6 +137,10 @@ export default async function handler(req, res) {
     if (body.action === 'dev-tools') {
       if (!devAllowed(req)) return reply(401, { error: 'Password required.' });
       return reply(200, { source: await loadDevSource() });
+    }
+    if (body.action === 'dev-ai') {
+      if (!devAllowed(req)) return reply(401, { error: 'Password required.' });
+      return reply(200, await aiUsage());
     }
     if (body.action === 'dev-logout') {
       res.setHeader('Set-Cookie', 'dive_dev=; Max-Age=0; Path=/api; HttpOnly; SameSite=Strict' + secure);

@@ -9,6 +9,7 @@
 //   AZURE_OPENAI_ENDPOINT, AZURE_OPENAI_API_KEY, AZURE_OPENAI_DEPLOYMENT: Azure OpenAI.
 import {judgeScope} from './catalog-data/judge-scopes.js';
 import {closeSpelling, fitsLetterRule, matchAnswer, normalize} from './matching.js';
+import {data, durable, today} from './dive-storage.js';
 
 export const AI_POINTS = {schooler: 30, rare: 60, deep: 85};
 // Cached verdicts live under this prefix. Bump it when the judge's tiers change, so every answer is judged again.
@@ -35,8 +36,10 @@ const instructions = 'You judge answers in a Science Olympiad trivia game. The u
 // The user message: the prompt, its rules scope when it has one, and the answer.
 const message = (prompt, answer) => JSON.stringify({prompt, scope: judgeScope(prompt), answer});
 
-async function gemini(prompt, answer) {
-  const model = process.env.GEMINI_MODEL || 'gemini-flash-lite-latest';
+const geminiModel = () => process.env.GEMINI_MODEL || 'gemini-flash-lite-latest';
+
+async function gemini(prompt, answer, usage) {
+  const model = geminiModel();
   const request = () => fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
     method: 'POST',
     headers: {'Content-Type': 'application/json', 'x-goog-api-key': process.env.GEMINI_API_KEY},
@@ -57,10 +60,19 @@ async function gemini(prompt, answer) {
   for (let attempt = 0; attempt < 3; attempt++) {
     if (attempt) await new Promise(done => setTimeout(done, 600 * attempt));
     response = await request();
+    usage.requests++;
+    if (response.status === 429) usage.limited++;
     if (![429, 500, 503].includes(response.status)) break;
   }
-  if (!response.ok) throw new Error('Gemini request failed: ' + response.status + ' ' + (await response.text()).slice(0, 160));
-  const candidate = (await response.json()).candidates?.[0];
+  if (!response.ok) {
+    const body = await response.text();
+    let reason = body;
+    try { reason = JSON.parse(body).error?.message ?? body; } catch {}
+    throw new Error('Gemini request failed: ' + response.status + ' ' + reason.slice(0, 160));
+  }
+  const reply = await response.json();
+  usage.tokens += reply.usageMetadata?.totalTokenCount ?? 0;
+  const candidate = reply.candidates?.[0];
   // Skip any reasoning ("thought") parts and read the first JSON object in the answer text.
   const text = (candidate?.content?.parts ?? []).filter(part => !part.thought).map(part => part.text ?? '').join('');
   const json = text.match(/\{[\s\S]*?\}/)?.[0];
@@ -68,7 +80,7 @@ async function gemini(prompt, answer) {
   return JSON.parse(json);
 }
 
-async function azure(prompt, answer) {
+async function azure(prompt, answer, usage) {
   const {AZURE_OPENAI_ENDPOINT, AZURE_OPENAI_API_KEY, AZURE_OPENAI_DEPLOYMENT} = process.env;
   const response = await fetch(new URL('/openai/v1/chat/completions', AZURE_OPENAI_ENDPOINT), {
     method: 'POST',
@@ -79,8 +91,12 @@ async function azure(prompt, answer) {
       messages: [{role: 'system', content: instructions}, {role: 'user', content: message(prompt, answer)}],
     }),
   });
+  usage.requests++;
+  if (response.status === 429) usage.limited++;
   if (!response.ok) throw new Error('Azure request failed: ' + response.status);
-  return JSON.parse((await response.json()).choices[0].message.content);
+  const reply = await response.json();
+  usage.tokens += reply.usage?.total_tokens ?? 0;
+  return JSON.parse(reply.choices[0].message.content);
 }
 
 export const judgeConfigured = () => Boolean(process.env.GEMINI_API_KEY
@@ -91,7 +107,16 @@ export const judgeConfigured = () => Boolean(process.env.GEMINI_API_KEY
 // when the provider fails.
 export async function judgeAnswer(prompt, answer) {
   if (!judgeConfigured()) return null;
-  const {valid, tier, spelling} = await (process.env.GEMINI_API_KEY ? gemini : azure)(prompt, answer);
+  const usage = {requests: 0, limited: 0, tokens: 0};
+  let reply;
+  try {
+    reply = await (process.env.GEMINI_API_KEY ? gemini : azure)(prompt, answer, usage);
+  } catch (error) {
+    await recordUsage(usage, error);
+    throw error;
+  }
+  await recordUsage(usage);
+  const {valid, tier, spelling} = reply;
   if (typeof valid !== 'boolean') throw new Error('Invalid answer judgment');
   if (!valid) return '0';
   const points = String(Object.hasOwn(AI_POINTS, tier) ? AI_POINTS[tier] : AI_DEFAULT_POINTS);
@@ -117,3 +142,36 @@ export function ruling(verdict, {bank, prompt, answer}) {
 }
 // The cache key for an answer's verdict.
 export const judgmentKey = (hash, prompt, answer) => JUDGMENT_CACHE + hash(JSON.stringify([prompt, normalize(answer)]));
+
+// AI usage, counted per Daily day (midnight Pacific, when Google's per-day quotas also reset) and per
+// minute, for the dev page. Google doesn't report remaining quota through the API, so these are this
+// site's own counts. Counting never gets in the way of judging.
+async function recordUsage(usage, error) {
+  const day = 'ai-usage:' + today(), minute = 'ai-minute:' + Math.floor(Date.now() / 60000);
+  const counts = {requests: usage.requests, tokens: usage.tokens, limited: usage.limited, judged: error ? 0 : 1, errors: error ? 1 : 0};
+  await Promise.allSettled([
+    ...Object.entries(counts).filter(([, n]) => n).map(([field, n]) => data('HINCRBY', day, field, n)),
+    data('EXPIRE', day, 3456000),
+    data('INCRBY', minute, usage.requests).then(() => data('EXPIRE', minute, 180)),
+    error && data('SET', 'ai-last-error', JSON.stringify({at: Date.now(), message: String(error.message).slice(0, 200)})),
+  ]);
+}
+export async function aiUsage() {
+  const days = Array.from({length: 7}, (_, i) => today() - i);
+  const [counts, now, previous, lastError] = await Promise.all([
+    Promise.all(days.map(d => data('HGETALL', 'ai-usage:' + d).catch(() => null))),
+    data('GET', 'ai-minute:' + Math.floor(Date.now() / 60000)),
+    data('GET', 'ai-minute:' + (Math.floor(Date.now() / 60000) - 1)),
+    data('GET', 'ai-last-error'),
+  ]);
+  // Upstash returns HGETALL as [field, value, field, value, ...].
+  const read = value => Object.fromEntries(['requests', 'judged', 'tokens', 'limited', 'errors'].map(field =>
+    [field, Number((Array.isArray(value) ? value[value.indexOf(field) + 1] : value?.[field]) ?? 0) || 0]));
+  return {
+    configured: judgeConfigured(), provider: process.env.GEMINI_API_KEY ? 'gemini' : judgeConfigured() ? 'azure' : null,
+    model: process.env.GEMINI_API_KEY ? geminiModel() : process.env.AZURE_OPENAI_DEPLOYMENT, durable,
+    days: days.map((day, i) => ({day, ...read(counts[i])})),
+    minute: {now: Number(now) || 0, previous: Number(previous) || 0},
+    lastError: lastError ? JSON.parse(lastError) : null,
+  };
+}
