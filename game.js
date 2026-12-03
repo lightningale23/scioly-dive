@@ -1025,6 +1025,7 @@ function mountDevTools(mount){mount({
  showResult:d=>{const result=read('daily-'+d,null);if(result)results(result);return Boolean(result)},
  expire:()=>{if(state==='play'||state==='descending'){dev.frozen=null;deadline=Date.now()}},
  server:()=>api(),
+ resetCode:()=>devPost({action:'dev-reset-code'}).then(response=>response.ok?response.json():Promise.reject(new Error('HTTP '+response.status))),
  aiUsage:()=>devPost({action:'dev-ai'}).then(response=>response.ok?response.json():Promise.reject(new Error('HTTP '+response.status))),
 })}
 updatePrefs();

@@ -7,7 +7,7 @@ import { aiUsage, judgeAnswer, judgmentKey, ruling } from '../judge.js';
 import { isClosedList } from '../catalog-data/closed-lists.js';
 import { DAY_MS } from '../daily-clock.js';
 import { readFile } from 'node:fs/promises';
-import { scrypt } from 'node:crypto';
+import { randomBytes, scrypt } from 'node:crypto';
 
 // The /dev page's password. This repository is public, so neither the password nor anything that
 // opens the page is stored here: only the SHA-256 of a slow scrypt key derived from the password.
@@ -23,10 +23,17 @@ const devAllowed = req => {
   return Boolean(key) && equal(hash(key), DEV_KEY_HASH);
 };
 // The reset code the owner gives players so they can play today's Daily again (the small form at the
-// bottom of the results page). Only its SHA-256 is stored here, taken after uppercasing and dropping
-// everything but letters and digits. Set RESET_CODE_HASH in Vercel's environment variables to change it.
-const RESET_CODE_HASH = process.env.RESET_CODE_HASH || 'f6509f393ad344ed8374a5bda41c6325c231011d254e2c649ad7e8294965e994';
+// bottom of the results page). Each Daily gets its own random code, made the first time it is asked
+// for and kept in storage for a few days; the owner reads it on the /dev page (action dev-reset-code).
+// Codes are compared after uppercasing and dropping everything but letters and digits.
 export const resetCodeKey = code => code.toUpperCase().replace(/[^A-Z0-9]/g, '');
+const CODE_LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+async function resetCode(day) {
+  const key = 'resetcode:day:' + day;
+  const fresh = Array.from(randomBytes(6), byte => CODE_LETTERS[byte % CODE_LETTERS.length]).join('');
+  await data('SET', key, fresh, 'NX', 'EX', 4 * 86400);
+  return await data('GET', key) ?? fresh;
+}
 let devSource;
 const loadDevSource = async () => devSource ??= await readFile(new URL('../dev-tools.js', import.meta.url), 'utf8')
   .catch(() => readFile(process.cwd() + '/dev-tools.js', 'utf8'));
@@ -147,6 +154,11 @@ export default async function handler(req, res) {
       if (!devAllowed(req)) return reply(401, { error: 'Password required.' });
       return reply(200, await aiUsage());
     }
+    if (body.action === 'dev-reset-code') {
+      if (!devAllowed(req)) return reply(401, { error: 'Password required.' });
+      const day = today();
+      return reply(200, { day, today: await resetCode(day), tomorrow: await resetCode(day + 1), durable });
+    }
     if (body.action === 'dev-logout') {
       res.setHeader('Set-Cookie', 'dive_dev=; Max-Age=0; Path=/api; HttpOnly; SameSite=Strict' + secure);
       return reply(200, { ok: true });
@@ -155,11 +167,12 @@ export default async function handler(req, res) {
       if (typeof body.code !== 'string' || !body.code.trim() || body.code.length > 64) return reply(400, { error: 'Enter a code.' });
       // At most 10 tries per address every 10 minutes.
       const address = String(req.headers['x-forwarded-for'] || req.socket?.remoteAddress || '').split(',')[0].trim();
-      const tries = await data('INCR', 'resetcode:' + hash(address)).catch(() => 1);
-      if (tries === 1) await data('EXPIRE', 'resetcode:' + hash(address), 600).catch(() => {});
+      const tries = await data('INCR', 'resettries:' + hash(address)).catch(() => 1);
+      if (tries === 1) await data('EXPIRE', 'resettries:' + hash(address), 600).catch(() => {});
       if (tries > 10) return reply(429, { error: 'Too many tries. Wait 10 minutes.' });
-      if (!equal(hash(resetCodeKey(body.code)), RESET_CODE_HASH)) return reply(401, { error: 'That code doesn’t work.' });
-      return reply(200, { ok: true, day: today() });
+      const day = today();
+      if (!equal(hash(resetCodeKey(body.code)), hash(await resetCode(day)))) return reply(401, { error: 'That code doesn’t work.' });
+      return reply(200, { ok: true, day });
     }
     if (body.action === 'dev-login') {
       if (typeof body.password !== 'string' || !body.password || body.password.length > 128) return reply(400, { error: 'Enter the password.' });

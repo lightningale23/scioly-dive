@@ -437,7 +437,7 @@ body.calm .diveScreen.playing .promptCard{animation:cardDive 3s both}body.calm.k
 .devLineup{padding-left:24px}.devLineup li{margin:8px 0}.devLineup small{display:block;color:var(--muted)}.devLineup em{display:block;font-style:normal;color:#a7bdce;font-size:15px}
 .devStore{list-style:none;padding:0;margin:0;font-size:15px}.devStore li{display:flex;justify-content:space-between;gap:10px;border-bottom:1px solid #ffffff10;overflow-wrap:anywhere}.devStore b{font-weight:400;color:var(--muted);white-space:nowrap}
 .devErrors{white-space:pre-wrap;font:15px VT323,monospace;color:#ffb3c8;background:var(--abyss);padding:8px;margin:0;max-height:180px;overflow:auto}.devTools output{display:block;margin-top:4px;color:#d4deea;overflow-wrap:anywhere}
-.devTools a{color:var(--cyan);text-decoration:underline}
+.devTools a{color:var(--cyan);text-decoration:underline}.devCode{color:var(--pink);letter-spacing:.15em;font-size:1.3em}
 @media(max-width:540px){.devTools{padding-left:42px}}
 .devGate{display:grid;place-items:center;min-height:100svh;text-align:center;padding:24svh 16px 0}.devGate h1{font-weight:400;letter-spacing:.2em;color:var(--pink);font-size:36px;margin:0 0 14px}.devGate form{display:grid;gap:10px;width:min(320px,100%)}.devGate label{color:var(--muted);letter-spacing:.12em;text-transform:uppercase}.devGate input{border:2px solid #2b4569;background:var(--abyss);color:var(--foam);padding:10px;font-size:22px}.devGate p{min-height:1.4em;color:#ffb3c8;margin:0}
 /* The reset code form at the bottom of today's results: deliberately tiny and quiet. */

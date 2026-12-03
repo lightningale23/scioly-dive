@@ -64,6 +64,7 @@ export function mountDevTools(hooks){
         <form class="devRow" data-dev="test"><select aria-label="Prompt to test">${items.map((item,i)=>`<option value="${i}">${i+1}. ${esc(item.event)}</option>`).join('')}</select><input data-dev="answer" placeholder="Answer…" autocomplete="off" aria-label="Answer to test"><button>CHECK</button></form>
         <output data-dev="verdict"></output>
       </section>
+      <section><h3>Reset code</h3><div data-dev-reset>Loading…</div></section>
       <section><h3>AI judge usage</h3><div data-dev-ai>Loading…</div><div class="devRow"><button type="button" data-dev="ai">REFRESH</button></div></section>
       <section><h3>Server</h3><div class="devRow"><button type="button" data-dev="ping">PING /api/dive</button></div><output data-dev="ping"></output></section>
       <section><h3>Saved in this browser</h3>
@@ -81,11 +82,29 @@ export function mountDevTools(hooks){
       slot.innerHTML=`${bank.length} answers · ${counts}<br>Krillion: <b>${krill?esc(krill.canonical):'none'}</b>${krill?.fact?' — '+esc(krill.fact):krill?' (no fact)':''}`;
     }).catch(()=>{details.children[i].querySelector('em').textContent='Answer list unavailable'}));
     loadAi();
+    loadResetCode();
     clearInterval(timer);
     timer=setInterval(()=>{
       if(panel.hidden||!panel.isConnected){clearInterval(timer);return}
       panel.querySelector('[data-dev-status]').innerHTML=status();
     },500);
+  }
+
+  // Today's reset code (api/dive.js resetCode): a player types it under today's results to play the
+  // Daily again. Each Daily has its own; tomorrow's is shown so it can be handed out ahead of time.
+  async function loadResetCode(){
+    const box=panel.querySelector('[data-dev-reset]');
+    if(!box)return;
+    let r;
+    try{r=await hooks.resetCode()}catch(error){box.textContent='Could not load the code: '+error.message;return}
+    if(!box.isConnected)return;
+    box.innerHTML=`<dl class="devStats">
+        <dt>Today</dt><dd><b class="devCode">${esc(r.today)}</b> · day ${r.day}, played ${dateOf(r.day)}</dd>
+        <dt>Tomorrow</dt><dd>${esc(r.tomorrow)} · works from midnight Pacific</dd>
+      </dl>
+      <div class="devRow"><button type="button" data-dev="copy-code">COPY TODAY’S CODE</button></div>
+      <p>Players type it in the small box at the bottom of today’s results. It clears their saved result for today and starts the Daily again; replays don’t count toward the global stats.${r.durable?'':' Storage isn’t durable here, so codes change when the server restarts.'}</p>`;
+    box.querySelector('[data-dev=copy-code]').onclick=async e=>{try{await navigator.clipboard.writeText(r.today);e.target.textContent='COPIED'}catch{e.target.textContent=r.today}};
   }
 
   // The site's own count of AI judge calls (judge.js recordUsage). Google doesn't report remaining quota
