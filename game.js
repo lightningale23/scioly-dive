@@ -45,7 +45,7 @@ if(devMode)dev.skipCountdown=read('options',{}).skipCountdown===true;
 // A Daily in progress is saved after every step, with the current round's clock, so reloading the page
 // resumes the same dive (and the same deadline) instead of starting a fresh one. Cleared when it finishes.
 const progressKey=d=>storeKey('progress-'+d);
-try{for(const key of Object.keys(localStorage))if(key.startsWith(storeKey('progress-'))&&key!==progressKey(day))localStorage.removeItem(key)}catch{}
+try{for(const key of Object.keys(localStorage))for(const kind of ['progress-','replay-'])if(key.startsWith(storeKey(kind))&&key!==storeKey(kind+day))localStorage.removeItem(key)}catch{}
 function saveProgress(timing){
  if(mode!=='Daily')return;
  const stored=answers.map(({bank,...entry})=>document.documentElement.hasAttribute('data-static-game')?entry:{...entry,bank});
@@ -462,6 +462,29 @@ function renderCatch(rounds){
  }
 }
 
+// A tiny form at the bottom of today's Daily results: a reset code from the owner (checked by the
+// server's reset-code action) clears today's result here and starts the Daily again. Replays never
+// count toward the global stats, so a player can't add a second score to today's percentiles.
+const resetForm=result=>result.mode==='Daily'&&!devMode&&result.date&&Date.parse(result.date+'T00:00:00Z')/86400000===day
+ ?'<form class="resetCode"><input name="code" aria-label="Reset code" placeholder="reset code" maxlength="64" autocomplete="off" autocapitalize="characters" spellcheck="false"><button type="submit" class="small">↺</button><span role="status"></span></form>':'';
+function wireReset(){
+ const form=app.querySelector('.resetCode');
+ if(!form)return;
+ form.onsubmit=async event=>{
+   event.preventDefault();
+   const status=form.querySelector('[role=status]'),submit=form.querySelector('button');
+   const code=form.code.value.trim();
+   if(!code)return;
+   submit.disabled=true;status.textContent='…';
+   try{
+     const reply=await api({action:'reset-code',code});
+     if(reply.day!==day){status.textContent='A new Daily has started. Reload the page.';submit.disabled=false;return}
+     try{localStorage.removeItem(storeKey('daily-'+day));localStorage.removeItem(progressKey(day))}catch{}
+     save('replay-'+day,true);
+     begin(day,'Daily');
+   }catch(error){status.textContent=error.message||'That code doesn’t work.';submit.disabled=false}
+ };
+}
 function results(result){
  const dailyLabel=result.mode==='Daily'&&result.date?'Daily · '+diveDate(Date.parse(result.date+'T00:00:00Z')/86400000):result.mode;
  state='results'; score=result.score; document.body.classList.remove('surface');
@@ -487,9 +510,10 @@ function results(result){
    <div class="row reportActions">${button('COPY RESULT','copy','diveSubmit')}${button('SHARE…','share')}</div>
    <p id="shareStatus" role="status"></p>${result.mode==='Daily'?countdown():''}
    <section class="catchBook"><h2>THE CATCH <small>Tap a prompt for every answer</small></h2><div id="catches"></div></section>
-   <div class="row reportActions">${dailyOnly?'':chip('/unlimited/classic','KEEP DIVING →')+chip('/archive','ARCHIVE ⟲')}${chip('/','DAILY DIVE')}</div></section>
+   <div class="row reportActions">${dailyOnly?'':chip('/unlimited/classic','KEEP DIVING →')+chip('/archive','ARCHIVE ⟲')}${chip('/','DAILY DIVE')}</div>${resetForm(result)}</section>
    <div class="ascentGauge" aria-hidden="true"></div>`;
  renderCatch(result.answers);
+ wireReset();
  // The sub climbs back up behind the report and breaks the surface near the boat (see draw()).
  startAscent(result.score);
  if(fxOn()){
@@ -582,7 +606,7 @@ async function finish(){
  save('log',[logEntry,...read('log',[])].slice(0,25));
  results(result);
  // Dev replays never count toward the global stats.
- if(devMode||!receipts.every(Boolean))return;
+ if(devMode||read('replay-'+completedSeed,false)||!receipts.every(Boolean))return;
  try{
    const stats=await api({action:'complete',receipts});
    if(result.mode==='Daily'){

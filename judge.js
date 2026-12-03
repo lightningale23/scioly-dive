@@ -13,7 +13,7 @@ import {data, durable, today} from './dive-storage.js';
 
 export const AI_POINTS = {schooler: 30, rare: 60, deep: 85};
 // Cached verdicts live under this prefix. Bump it when the judge's tiers change, so every answer is judged again.
-export const JUDGMENT_CACHE = 'judgment:v5:';
+export const JUDGMENT_CACHE = 'judgment:v6:';
 export const AI_DEFAULT_POINTS = AI_POINTS.deep;
 
 const instructions = 'You judge answers in a Science Olympiad trivia game. The user message is a JSON object with a prompt '

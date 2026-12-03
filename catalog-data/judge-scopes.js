@@ -30,5 +30,16 @@ export const judgeScopes = {
     + 'thermodynamics and its temperature scales; (5.c.vi, vii) blackbody radiation and emissivity, '
     + 'entropy, enthalpy, free energy and the third law, and the event’s insulated-device build and '
     + 'temperature-prediction task. Not in scope: unrelated physics or chemistry topics.',
+  'Name a substance, material, or technique from the Forensics rules.':
+    'Forensics rules: (3.b) qualitative analysis of white powders (salts, sugars, starch and the like) '
+    + 'and the reagents, indicators and tests used on them (iodine or Lugol’s solution, HCl, NaOH, '
+    + 'Benedict’s solution, flame tests, pH, solubility, conductivity, heating); chromatography of inks '
+    + 'and dyes and basic spectroscopy and mass spectrometry; (3.c) plastics, natural and synthetic '
+    + 'fibers and hair, with density, burn and microscope tests; (3.e) physical and biological evidence: '
+    + 'fingerprint patterns, minutiae and development methods, DNA analysis (PCR, gel electrophoresis, '
+    + 'STRs, profiling and sequencing methods), blood typing and blood spatter, glass, soil, pollen and '
+    + 'seeds, forensic entomology, impressions such as tire tracks and shoe prints, and firearms and '
+    + 'tool marks; plus standard lab equipment and crime-scene techniques used to collect or analyze '
+    + 'such evidence. Not in scope: general chemistry or biology unrelated to forensic analysis.',
 };
 export const judgeScope = prompt => judgeScopes[prompt.split('\n')[0]];

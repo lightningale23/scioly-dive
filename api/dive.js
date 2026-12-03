@@ -22,6 +22,11 @@ const devAllowed = req => {
   const key = /(?:^|;\s*)dive_dev=([a-f0-9]{64})(?:;|$)/.exec(req.headers.cookie || '')?.[1];
   return Boolean(key) && equal(hash(key), DEV_KEY_HASH);
 };
+// The reset code the owner gives players so they can play today's Daily again (the small form at the
+// bottom of the results page). Only its SHA-256 is stored here, taken after uppercasing and dropping
+// everything but letters and digits. Set RESET_CODE_HASH in Vercel's environment variables to change it.
+const RESET_CODE_HASH = process.env.RESET_CODE_HASH || 'f6509f393ad344ed8374a5bda41c6325c231011d254e2c649ad7e8294965e994';
+export const resetCodeKey = code => code.toUpperCase().replace(/[^A-Z0-9]/g, '');
 let devSource;
 const loadDevSource = async () => devSource ??= await readFile(new URL('../dev-tools.js', import.meta.url), 'utf8')
   .catch(() => readFile(process.cwd() + '/dev-tools.js', 'utf8'));
@@ -145,6 +150,16 @@ export default async function handler(req, res) {
     if (body.action === 'dev-logout') {
       res.setHeader('Set-Cookie', 'dive_dev=; Max-Age=0; Path=/api; HttpOnly; SameSite=Strict' + secure);
       return reply(200, { ok: true });
+    }
+    if (body.action === 'reset-code') {
+      if (typeof body.code !== 'string' || !body.code.trim() || body.code.length > 64) return reply(400, { error: 'Enter a code.' });
+      // At most 10 tries per address every 10 minutes.
+      const address = String(req.headers['x-forwarded-for'] || req.socket?.remoteAddress || '').split(',')[0].trim();
+      const tries = await data('INCR', 'resetcode:' + hash(address)).catch(() => 1);
+      if (tries === 1) await data('EXPIRE', 'resetcode:' + hash(address), 600).catch(() => {});
+      if (tries > 10) return reply(429, { error: 'Too many tries. Wait 10 minutes.' });
+      if (!equal(hash(resetCodeKey(body.code)), RESET_CODE_HASH)) return reply(401, { error: 'That code doesn’t work.' });
+      return reply(200, { ok: true, day: today() });
     }
     if (body.action === 'dev-login') {
       if (typeof body.password !== 'string' || !body.password || body.password.length > 128) return reply(400, { error: 'Enter the password.' });
