@@ -45,7 +45,7 @@ if(devMode)dev.skipCountdown=read('options',{}).skipCountdown===true;
 // A Daily in progress is saved after every step, with the current round's clock, so reloading the page
 // resumes the same dive (and the same deadline) instead of starting a fresh one. Cleared when it finishes.
 const progressKey=d=>storeKey('progress-'+d);
-try{for(const key of Object.keys(localStorage))if(key.startsWith(storeKey('progress-'))&&key!==progressKey(day))localStorage.removeItem(key)}catch{}
+try{for(const key of Object.keys(localStorage))for(const kind of ['progress-','replay-'])if(key.startsWith(storeKey(kind))&&key!==storeKey(kind+day))localStorage.removeItem(key)}catch{}
 function saveProgress(timing){
  if(mode!=='Daily')return;
  const stored=answers.map(({bank,...entry})=>document.documentElement.hasAttribute('data-static-game')?entry:{...entry,bank});
@@ -240,6 +240,8 @@ function play(resumed){
      else{notice.hidden=true;app.querySelector('input').focus()}
      draw();
    }
+   // The clock stands still while an answer is being checked (submit() pushes the deadline back after).
+   if(state==='checking')return;
    if(dev.frozen!=null)deadline=now+dev.frozen;
    const left=Math.max(0,deadline-now);
    if(left<=5000 && !screen.classList.contains('urgent')){
@@ -285,10 +287,14 @@ async function submit(answer){
  const form=app.querySelector('form'),input=form.querySelector('input'),feedback=form.querySelector('output');
  state=answer?'checking':'skipping';
  if(!answer)clearInterval(timer);
+ // While an answer is checked (the AI judge can take a few seconds) the clock pauses and the answer box
+ // stays locked, so the wait never costs time and nothing can be typed meanwhile.
+ const pausedAt=Date.now(),screen=app.querySelector('.diveScreen');
+ if(answer)screen.classList.add('clockPaused');
  input.readOnly=true;
  form.querySelector('[type=submit]').disabled=true;
  feedback.className='guessFeedback';
- feedback.textContent=answer?'Checking…':'';
+ feedback.textContent=answer?'Checking… · clock paused':'';
  let verdict;
  try{
    verdict=await api({action:'validate',seed,round,mode,first:firstEvent,dive,answer,prompt:question.prompt});
@@ -296,6 +302,10 @@ async function submit(answer){
    verdict={status:answer?'unverified':'skipped',points:0,examples:[]};
  }
  if(dive!==activeDive || round!==activeRound || state!==(answer?'checking':'skipping'))return;
+ if(answer){
+   screen.classList.remove('clockPaused');
+   if(dev.frozen==null){deadline+=Date.now()-pausedAt;saveProgress({readyAt:pausedAt,deadline})}
+ }
  if(verdict.status==='catalog_changed'){
    clearInterval(timer);
    state='outdated';
@@ -452,6 +462,29 @@ function renderCatch(rounds){
  }
 }
 
+// A tiny form at the bottom of today's Daily results: a reset code from the owner (checked by the
+// server's reset-code action) clears today's result here and starts the Daily again. Replays never
+// count toward the global stats, so a player can't add a second score to today's percentiles.
+const resetForm=result=>result.mode==='Daily'&&!devMode&&result.date&&Date.parse(result.date+'T00:00:00Z')/86400000===day
+ ?'<form class="resetCode"><input name="code" aria-label="Reset code" placeholder="reset code" maxlength="64" autocomplete="off" autocapitalize="characters" spellcheck="false"><button type="submit" class="small">↺</button><span role="status"></span></form>':'';
+function wireReset(){
+ const form=app.querySelector('.resetCode');
+ if(!form)return;
+ form.onsubmit=async event=>{
+   event.preventDefault();
+   const status=form.querySelector('[role=status]'),submit=form.querySelector('button');
+   const code=form.code.value.trim();
+   if(!code)return;
+   submit.disabled=true;status.textContent='…';
+   try{
+     const reply=await api({action:'reset-code',code});
+     if(reply.day!==day){status.textContent='A new Daily has started. Reload the page.';submit.disabled=false;return}
+     try{localStorage.removeItem(storeKey('daily-'+day));localStorage.removeItem(progressKey(day))}catch{}
+     save('replay-'+day,true);
+     begin(day,'Daily');
+   }catch(error){status.textContent=error.message||'That code doesn’t work.';submit.disabled=false}
+ };
+}
 function results(result){
  const dailyLabel=result.mode==='Daily'&&result.date?'Daily · '+diveDate(Date.parse(result.date+'T00:00:00Z')/86400000):result.mode;
  state='results'; score=result.score; document.body.classList.remove('surface');
@@ -477,9 +510,10 @@ function results(result){
    <div class="row reportActions">${button('COPY RESULT','copy','diveSubmit')}${button('SHARE…','share')}</div>
    <p id="shareStatus" role="status"></p>${result.mode==='Daily'?countdown():''}
    <section class="catchBook"><h2>THE CATCH <small>Tap a prompt for every answer</small></h2><div id="catches"></div></section>
-   <div class="row reportActions">${dailyOnly?'':chip('/unlimited/classic','KEEP DIVING →')+chip('/archive','ARCHIVE ⟲')}${chip('/','DAILY DIVE')}</div></section>
+   <div class="row reportActions">${dailyOnly?'':chip('/unlimited/classic','KEEP DIVING →')+chip('/archive','ARCHIVE ⟲')}${chip('/','DAILY DIVE')}</div>${resetForm(result)}</section>
    <div class="ascentGauge" aria-hidden="true"></div>`;
  renderCatch(result.answers);
+ wireReset();
  // The sub climbs back up behind the report and breaks the surface near the boat (see draw()).
  startAscent(result.score);
  if(fxOn()){
@@ -572,7 +606,7 @@ async function finish(){
  save('log',[logEntry,...read('log',[])].slice(0,25));
  results(result);
  // Dev replays never count toward the global stats.
- if(devMode||!receipts.every(Boolean))return;
+ if(devMode||read('replay-'+completedSeed,false)||!receipts.every(Boolean))return;
  try{
    const stats=await api({action:'complete',receipts});
    if(result.mode==='Daily'){
@@ -683,6 +717,22 @@ function flutter(el,elapsed,u,speed,meters){
 }
 // Pixels per 100 m on the canvas: the depth ruler, tier lines, event objects and marine snow all use it.
 const depthStep=h=>Math.max(80,h*.22);
+// The sea's color by depth: sunlit turquoise just under the surface, blue through the shallows, navy
+// in the twilight zone, nearly black in the abyss. Every dive view paints its water from this one
+// scale (a few meters per pixel), so the sea darkens steadily as the sub goes down instead of
+// switching colors at a zone boundary, and the surface and underwater views meet without a seam.
+const seaStops=[[0,'#4590b0'],[40,'#3a7fa1'],[110,'#2b6688'],[220,'#1e4c6b'],[400,'#163750'],[700,'#112a41'],[1200,'#0c1d31'],[2500,'#091527'],[5000,'#060e1c'],[9000,'#040811']].map(([m,hex])=>[m,[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16))]);
+function seaColor(m){
+ let i=1;while(i<seaStops.length-1&&seaStops[i][0]<m)i++;
+ const [m0,a]=seaStops[i-1],[m1,b]=seaStops[i],k=clamp01((m-m0)/(m1-m0));
+ return 'rgb('+a.map((v,j)=>Math.round(v+(b[j]-v)*k)).join(',')+')';
+}
+// A vertical gradient from screen row top to bottom whose rows show the sea from depth `from` down to `to` meters.
+function seaGradient(g,top,bottom,from,to){
+ const grad=g.createLinearGradient(0,top,0,bottom);
+ for(let i=0;i<=16;i++)grad.addColorStop(i/16,seaColor(Math.max(0,from+(to-from)*i/16)));
+ return grad;
+}
 function startAscent(from){
  const rise=2.6+Math.min(6,from/1200);
  motion.ascent={at:performance.now(),from,rise,splashed:false,gauge:app.querySelector('.ascentGauge'),shown:null};
@@ -774,12 +824,14 @@ function draw(displayDepth=score,descentStart=null){
    drawBoatTelescope(g,x,y,s,t);
    // A crane arm swings the sub out over the stern at the start of the plunge.
    if(plunging&&p<.2){g.strokeStyle='#101e2a';g.lineWidth=Math.max(2,s*.5);g.beginPath();g.moveTo(x+17*s,y+3*s);g.lineTo(sub.x+14,y-4*s);g.lineTo(sub.x+14,sub.y-5);g.stroke()}
-   g.fillStyle=gradient(water-5,h,[[0,'#24577f'],[endless?.19:.08,'#12233d'],[endless?.34:.20,'#091423'],[1,'#09111c']]);
+   g.fillStyle=gradient(water-5,h,[[0,'#2e6d94'],[endless?.1:.05,'#1f4a6e'],[endless?.24:.14,'#12233d'],[endless?.4:.27,'#091423'],[1,'#09111c']]);
    g.beginPath();g.moveTo(0,water);for(let a=0;a<=w+5;a+=5)g.lineTo(a,water+Math.sin(a/53+t*1.1)*2+Math.cos(a/93-t*.7)*3-(swell?splashWave(a,splashes):0));g.lineTo(w,h);g.lineTo(0,h);g.fill();
    // Below the boat in a dive, the water takes the sunlit shallows' colors (the same as the underwater
    // view at depth), blended in as the camera goes under so neither switch jumps.
+   // The rows below the waterline are painted by depth on the same scale as the underwater view, so
+   // when the waterline leaves the top of the screen at 80 m the two views match.
    const under=homeSurface?0:1-camLift;
-   if(under>0){g.save();g.globalAlpha=under;g.fillStyle=gradient(water,h,[[0,'#397491'],[.55,'#16405c'],[1,'#050b16']]);g.fill();g.restore()}
+   if(under>0){g.save();g.globalAlpha=under;g.fillStyle=seaGradient(g,water,h,0,(h-water)*100/depthStep(h));g.fill();g.restore()}
    drawUnderLight(g,w,water,h,t,Math.min(1,(h-water)/(h*.4)));
    drawMolecules(g,w,water+20,h,t,w<=540?4:6,w<=540?1.2:1.8);
    drawBuoy(g,w*(w<=540?.87:.9),water,t,Math.max(2,Math.round(s*.45)),water>h*.3);
@@ -790,8 +842,13 @@ function draw(displayDepth=score,descentStart=null){
    for(const {x:sx,age,size} of splashes)drawSplash(g,sx,water,age,size,Math.max(2,s*.4));
  }else{
    const depth=inDive?displayDepth:0;
-   const shallow=inDive && depth<200;
-   g.fillStyle=gradient(0,h,[[0,shallow?'#397491':depth>=1000?'#0b1829':'#102b41'],[.55,shallow?'#16405c':'#0b1827'],[1,'#050b16']]);g.fillRect(0,0,w,h);
+   // In a dive the screen's top row shows the sea 80 m above the sub's depth (the surface view's
+   // waterline reaches the top of the screen at 80 m), so the colors carry on from it.
+   const viewTop=depth-80,viewSpan=h*100/depthStep(h);
+   g.fillStyle=inDive?seaGradient(g,0,h,viewTop,viewTop+viewSpan):gradient(0,h,[[0,'#102b41'],[.55,'#0b1827'],[1,'#050b16']]);g.fillRect(0,0,w,h);
+   // Just under 80 m the underside of the surface is still in view above, shimmering, and scrolls away.
+   // The krill swarm under the boat scrolls away with it.
+   if(inDive&&viewTop<250){const surfY=-viewTop*depthStep(h)/100;drawUnderLight(g,w,surfY,h,t,1-clamp01(viewTop/250));drawKrill(g,w*.18,surfY+h*.2,t,7,w<=540?40:70,w<=540?2:3)}
    if(!inDive){
      // Archive, packs and party pages: open water with drifting molecules.
      drawUnderLight(g,w,0,h,t,.6);
@@ -801,7 +858,8 @@ function draw(displayDepth=score,descentStart=null){
      // Overlapping polygonal shelves darken as the sub moves below the shelf.
      for(const side of [0,1]){
        const edge=side?w:0, dir=side?-1:1;
-       const height=h*(depth<200?.29:Math.min(1,.5+depth/4900));
+       // Below 80 m they rise in from the bottom of the screen as the seafloor comes into view.
+       const height=h*(depth<200?.54*easeOut(clamp01((depth-80)/120)):Math.min(1,.5+depth/4900));
        const count=9, pitch=height/count,span=Math.min(w*.18,210);
        for(let j=0;j<count;j++){
          const y=h-height+j*pitch,curve=.5+.5*Math.sin(side*4+j*2.4);
@@ -967,6 +1025,8 @@ function mountDevTools(mount){mount({
  showResult:d=>{const result=read('daily-'+d,null);if(result)results(result);return Boolean(result)},
  expire:()=>{if(state==='play'||state==='descending'){dev.frozen=null;deadline=Date.now()}},
  server:()=>api(),
+ resetCode:()=>devPost({action:'dev-reset-code'}).then(response=>response.ok?response.json():Promise.reject(new Error('HTTP '+response.status))),
+ aiUsage:()=>devPost({action:'dev-ai'}).then(response=>response.ok?response.json():Promise.reject(new Error('HTTP '+response.status))),
 })}
 updatePrefs();
 // Canvas text uses the pixel font; repaint once it has loaded (matters for reduced-motion still frames).

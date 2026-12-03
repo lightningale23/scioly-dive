@@ -6,6 +6,5 @@ export const closedLists = new Set([
   'Name an object or galactic feature from the 2027 Astronomy rules.',
   'Name an ion you are expected to know for Chemistry Lab.',
   'Name a part of an experiment or report scored on the Experimental Design checklist.',
-  'Name a substance, material, or technique from the Forensics rules.',
 ]);
 export const isClosedList = prompt => closedLists.has(prompt.split('\n')[0]);

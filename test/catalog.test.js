@@ -44,6 +44,12 @@ test('corrections require a unique close spelling, and numeric punctuation matte
   assert.equal(matchAnswer(bank,'qaurtz').match,undefined);
   assert.equal(matchAnswer(bank,'qlate').suggestion,undefined);
   assert.equal(matchAnswer(bank,'iron').suggestion,undefined);
+  const minerals=['sulfur','phosphate','garnet','hematite','sulfate','sulfite'].map(canonical=>({canonical,aliases:[]}));
+  assert.equal(matchAnswer(minerals,'sulpher').suggestion,'sulfur');
+  assert.equal(matchAnswer(minerals,'fosfate').suggestion,'phosphate');
+  assert.equal(matchAnswer(minerals,'granet').suggestion,'garnet');
+  assert.equal(matchAnswer(minerals,'hemetite').suggestion,'hematite');
+  assert.equal(matchAnswer(minerals,'sulfait').suggestion,undefined);
   assert.equal(matchAnswer([{canonical:'12',aliases:[]}],'-12').match,undefined);
   assert.equal(matchAnswer([{canonical:'12',aliases:[]}],'1.2').match,undefined);
 });

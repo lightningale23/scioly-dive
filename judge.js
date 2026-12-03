@@ -8,10 +8,12 @@
 //   pointed at its newest Flash-Lite model): Google's Gemini API, which has a free tier.
 //   AZURE_OPENAI_ENDPOINT, AZURE_OPENAI_API_KEY, AZURE_OPENAI_DEPLOYMENT: Azure OpenAI.
 import {judgeScope} from './catalog-data/judge-scopes.js';
+import {closeSpelling, fitsLetterRule, matchAnswer, normalize} from './matching.js';
+import {data, durable, today} from './dive-storage.js';
 
 export const AI_POINTS = {schooler: 30, rare: 60, deep: 85};
 // Cached verdicts live under this prefix. Bump it when the judge's tiers change, so every answer is judged again.
-export const JUDGMENT_CACHE = 'judgment:v3:';
+export const JUDGMENT_CACHE = 'judgment:v6:';
 export const AI_DEFAULT_POINTS = AI_POINTS.deep;
 
 const instructions = 'You judge answers in a Science Olympiad trivia game. The user message is a JSON object with a prompt '
@@ -24,14 +26,20 @@ const instructions = 'You judge answers in a Science Olympiad trivia game. The u
   + 'a core, textbook answer that nearly all of them would think of quickly (a basic term taught in any introduction to '
   + 'the topic); "rare" if most of them would know it and it is a fairly standard answer, but not among the first that '
   + 'come to mind; otherwise "deep" (a specialist or obscure answer). When in doubt between two tiers, choose the deeper '
-  + 'one. Reply with only a JSON object: {"valid": true, "tier": "schooler"}, {"valid": true, "tier": "rare"}, '
-  + '{"valid": true, "tier": "deep"} or {"valid": false}.';
+  + 'one. Also give "spelling": the answer the player meant, written with its standard spelling. If the answer is '
+  + 'already spelled correctly (including accepted alternate spellings, abbreviations and capitalization), repeat it as typed; '
+  + 'if it has a typo or phonetic slip, give the correct spelling of that same answer, for example "mucociliary '
+  + 'escalator" for "mucocilliary escalator". Never swap in a different answer; if you cannot tell which answer was meant, '
+  + 'it is invalid. Judge validity and tier for the correctly spelled answer. Reply with only a JSON object such as '
+  + '{"spelling": "...", "valid": true, "tier": "rare"} or {"spelling": "...", "valid": false}.';
 
 // The user message: the prompt, its rules scope when it has one, and the answer.
 const message = (prompt, answer) => JSON.stringify({prompt, scope: judgeScope(prompt), answer});
 
-async function gemini(prompt, answer) {
-  const model = process.env.GEMINI_MODEL || 'gemini-flash-lite-latest';
+const geminiModel = () => process.env.GEMINI_MODEL || 'gemini-flash-lite-latest';
+
+async function gemini(prompt, answer, usage) {
+  const model = geminiModel();
   const request = () => fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
     method: 'POST',
     headers: {'Content-Type': 'application/json', 'x-goog-api-key': process.env.GEMINI_API_KEY},
@@ -42,7 +50,8 @@ async function gemini(prompt, answer) {
       generationConfig: {
         // Room for models that reason before answering; the reply itself is a few tokens.
         temperature: 0, maxOutputTokens: 2048, responseMimeType: 'application/json',
-        responseSchema: {type: 'OBJECT', properties: {valid: {type: 'BOOLEAN'}, tier: {type: 'STRING', enum: ['schooler', 'rare', 'deep']}}, required: ['valid']},
+        responseSchema: {type: 'OBJECT', properties: {spelling: {type: 'STRING'}, valid: {type: 'BOOLEAN'}, tier: {type: 'STRING', enum: ['schooler', 'rare', 'deep']}},
+        required: ['spelling', 'valid'], propertyOrdering: ['spelling', 'valid', 'tier']},
       },
     }),
   });
@@ -51,10 +60,19 @@ async function gemini(prompt, answer) {
   for (let attempt = 0; attempt < 3; attempt++) {
     if (attempt) await new Promise(done => setTimeout(done, 600 * attempt));
     response = await request();
+    usage.requests++;
+    if (response.status === 429) usage.limited++;
     if (![429, 500, 503].includes(response.status)) break;
   }
-  if (!response.ok) throw new Error('Gemini request failed: ' + response.status + ' ' + (await response.text()).slice(0, 160));
-  const candidate = (await response.json()).candidates?.[0];
+  if (!response.ok) {
+    const body = await response.text();
+    let reason = body;
+    try { reason = JSON.parse(body).error?.message ?? body; } catch {}
+    throw new Error('Gemini request failed: ' + response.status + ' ' + reason.slice(0, 160));
+  }
+  const reply = await response.json();
+  usage.tokens += reply.usageMetadata?.totalTokenCount ?? 0;
+  const candidate = reply.candidates?.[0];
   // Skip any reasoning ("thought") parts and read the first JSON object in the answer text.
   const text = (candidate?.content?.parts ?? []).filter(part => !part.thought).map(part => part.text ?? '').join('');
   const json = text.match(/\{[\s\S]*?\}/)?.[0];
@@ -62,7 +80,7 @@ async function gemini(prompt, answer) {
   return JSON.parse(json);
 }
 
-async function azure(prompt, answer) {
+async function azure(prompt, answer, usage) {
   const {AZURE_OPENAI_ENDPOINT, AZURE_OPENAI_API_KEY, AZURE_OPENAI_DEPLOYMENT} = process.env;
   const response = await fetch(new URL('/openai/v1/chat/completions', AZURE_OPENAI_ENDPOINT), {
     method: 'POST',
@@ -73,20 +91,87 @@ async function azure(prompt, answer) {
       messages: [{role: 'system', content: instructions}, {role: 'user', content: message(prompt, answer)}],
     }),
   });
+  usage.requests++;
+  if (response.status === 429) usage.limited++;
   if (!response.ok) throw new Error('Azure request failed: ' + response.status);
-  return JSON.parse((await response.json()).choices[0].message.content);
+  const reply = await response.json();
+  usage.tokens += reply.usage?.total_tokens ?? 0;
+  return JSON.parse(reply.choices[0].message.content);
 }
 
 export const judgeConfigured = () => Boolean(process.env.GEMINI_API_KEY
   || (process.env.AZURE_OPENAI_ENDPOINT && process.env.AZURE_OPENAI_API_KEY && process.env.AZURE_OPENAI_DEPLOYMENT));
 
-// Returns the points an answer earns (0 when invalid, else 30, 60 or 85), or null when no provider is
-// configured. Throws when the provider fails.
+// Returns the cacheable verdict: '0' when invalid, '30', '60' or '85' when valid, and '85>spelling' when
+// the AI took the answer for a misspelling of a valid one. Null when no provider is configured; throws
+// when the provider fails.
 export async function judgeAnswer(prompt, answer) {
   if (!judgeConfigured()) return null;
-  const {valid, tier} = await (process.env.GEMINI_API_KEY ? gemini : azure)(prompt, answer);
+  const usage = {requests: 0, limited: 0, tokens: 0};
+  let reply;
+  try {
+    reply = await (process.env.GEMINI_API_KEY ? gemini : azure)(prompt, answer, usage);
+  } catch (error) {
+    await recordUsage(usage, error);
+    throw error;
+  }
+  await recordUsage(usage);
+  const {valid, tier, spelling} = reply;
   if (typeof valid !== 'boolean') throw new Error('Invalid answer judgment');
-  return valid ? (Object.hasOwn(AI_POINTS, tier) ? AI_POINTS[tier] : AI_DEFAULT_POINTS) : 0;
+  if (!valid) return '0';
+  const points = String(Object.hasOwn(AI_POINTS, tier) ? AI_POINTS[tier] : AI_DEFAULT_POINTS);
+  const fixed = typeof spelling === 'string' ? spelling.replace(/\s+/g, ' ').trim().slice(0, 80) : '';
+  return normalize(fixed) && normalize(fixed) !== normalize(answer) ? points + '>' + fixed : points;
 }
-// Cached verdicts are '0' (invalid), '30', '60' or '85'; older caches stored 'valid' or 'invalid'.
-export const cachedPoints = verdict => verdict === 'valid' ? AI_DEFAULT_POINTS : verdict === 'invalid' ? 0 : Number(verdict);
+// Cached verdicts are '0' (invalid), '30', '60', '85' or one of those with '>spelling'; older caches stored 'valid' or 'invalid'.
+export const cachedPoints = verdict => verdict === 'valid' ? AI_DEFAULT_POINTS : verdict === 'invalid' ? 0 : Number(String(verdict).split('>')[0]) || 0;
+
+// What a verdict means for this answer: accepted ({points}), rejected ({points: 0}), or a corrected
+// spelling to suggest ({suggestion, points, listed}). A respelling is suggested only when it is plausibly
+// the same word mistyped; a distant one ("ATP" given as "adenosine triphosphate") just accepts the answer
+// as typed. A fix that breaks the letter rule means the answer is not accepted. When the fix is on the
+// prompt's list, the list's spelling is suggested (listed: true).
+export function ruling(verdict, {bank, prompt, answer}) {
+  const points = cachedPoints(verdict);
+  const correction = String(verdict).split('>').slice(1).join('>');
+  if (!points || !correction) return {points};
+  if (!closeSpelling(answer, correction)) return {points};
+  if (!fitsLetterRule(prompt, correction)) return {points: 0};
+  const {match} = matchAnswer(bank, correction, prompt);
+  return {suggestion: match?.canonical ?? correction, points, listed: Boolean(match)};
+}
+// The cache key for an answer's verdict.
+export const judgmentKey = (hash, prompt, answer) => JUDGMENT_CACHE + hash(JSON.stringify([prompt, normalize(answer)]));
+
+// AI usage, counted per Daily day (midnight Pacific, when Google's per-day quotas also reset) and per
+// minute, for the dev page. Google doesn't report remaining quota through the API, so these are this
+// site's own counts. Counting never gets in the way of judging.
+async function recordUsage(usage, error) {
+  const day = 'ai-usage:' + today(), minute = 'ai-minute:' + Math.floor(Date.now() / 60000);
+  const counts = {requests: usage.requests, tokens: usage.tokens, limited: usage.limited, judged: error ? 0 : 1, errors: error ? 1 : 0};
+  await Promise.allSettled([
+    ...Object.entries(counts).filter(([, n]) => n).map(([field, n]) => data('HINCRBY', day, field, n)),
+    data('EXPIRE', day, 3456000),
+    data('INCRBY', minute, usage.requests).then(() => data('EXPIRE', minute, 180)),
+    error && data('SET', 'ai-last-error', JSON.stringify({at: Date.now(), message: String(error.message).slice(0, 200)})),
+  ]);
+}
+export async function aiUsage() {
+  const days = Array.from({length: 7}, (_, i) => today() - i);
+  const [counts, now, previous, lastError] = await Promise.all([
+    Promise.all(days.map(d => data('HGETALL', 'ai-usage:' + d).catch(() => null))),
+    data('GET', 'ai-minute:' + Math.floor(Date.now() / 60000)),
+    data('GET', 'ai-minute:' + (Math.floor(Date.now() / 60000) - 1)),
+    data('GET', 'ai-last-error'),
+  ]);
+  // Upstash returns HGETALL as [field, value, field, value, ...].
+  const read = value => Object.fromEntries(['requests', 'judged', 'tokens', 'limited', 'errors'].map(field =>
+    [field, Number((Array.isArray(value) ? value[value.indexOf(field) + 1] : value?.[field]) ?? 0) || 0]));
+  return {
+    configured: judgeConfigured(), provider: process.env.GEMINI_API_KEY ? 'gemini' : judgeConfigured() ? 'azure' : null,
+    model: process.env.GEMINI_API_KEY ? geminiModel() : process.env.AZURE_OPENAI_DEPLOYMENT, durable,
+    days: days.map((day, i) => ({day, ...read(counts[i])})),
+    minute: {now: Number(now) || 0, previous: Number(previous) || 0},
+    lastError: lastError ? JSON.parse(lastError) : null,
+  };
+}

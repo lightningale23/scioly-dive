@@ -8,10 +8,10 @@
 // Durable caching needs Upstash Redis (KV_REST_API_URL and _TOKEN from Vercel's integration, or
 // UPSTASH_REDIS_REST_URL and _TOKEN); without it, the cache and
 // limits live in memory and reset when the function restarts.
-import {matchAnswer} from '../matching.js';
-import {normalize, questionFor} from '../answer-bank.js';
+import {fitsLetterRule, matchAnswer} from '../matching.js';
+import {questionFor} from '../answer-bank.js';
 import {data, durable, hash, today} from '../dive-storage.js';
-import {JUDGMENT_CACHE, cachedPoints, judgeAnswer, judgeConfigured} from '../judge.js';
+import {judgeAnswer, judgeConfigured, judgmentKey, ruling} from '../judge.js';
 import {isClosedList} from '../catalog-data/closed-lists.js';
 
 const origins = (process.env.ALLOWED_ORIGINS || 'https://lightningale23.github.io').split(',').map(origin => origin.trim());
@@ -24,12 +24,6 @@ function dailyQuestion(prompt) {
     if (question.prompt === prompt) return question;
   }
   return null;
-}
-function fitsLetterRule(prompt, answer) {
-  const rule = prompt.match(/\n(Start with|End with|Include) the letter ([A-Z])\./);
-  if (!rule) return true;
-  const spelling = normalize(answer), letter = rule[2].toLowerCase();
-  return rule[1] === 'Include' ? spelling.includes(letter) : rule[1] === 'Start with' ? spelling.startsWith(letter) : spelling.endsWith(letter);
 }
 // Counts toward a limit; returns false once the limit is passed.
 async function underLimit(key, limit) {
@@ -88,19 +82,25 @@ export default async function handler(req, res) {
     if (!fitsLetterRule(prompt, answer) || isClosedList(prompt)) return reply(200, {status: 'invalid'});
     if (!judgeConfigured()) return reply(200, {status: 'unverified'});
 
-    const normalized = normalize(answer);
-    const key = JUDGMENT_CACHE + hash(JSON.stringify([prompt, normalized]));
-    let verdict = await data('GET', key);
+    const key = judgmentKey(hash, prompt, answer);
+    let verdict = await data('GET', key), fresh = false;
     if (verdict == null) {
       const visitor = hash(String(req.headers['x-forwarded-for'] || '').split(',')[0] || 'unknown');
       if (!await underLimit('judge-day:' + today(), dailyLimit) || !await underLimit('judge-visitor:' + today() + ':' + visitor, visitorLimit))
         return reply(200, {status: 'unverified'});
-      const points = await judgeAnswer(prompt, answer);
-      await data('SET', key, String(points), 'NX');
-      verdict = await data('GET', key) ?? String(points);
-      if (cachedPoints(verdict)) await data('ZADD', 'accepted:' + today(), 'NX', Date.now(), JSON.stringify({prompt, answer: answer.trim(), points: cachedPoints(verdict)}));
+      const judged = await judgeAnswer(prompt, answer);
+      await data('SET', key, judged, 'NX');
+      verdict = await data('GET', key) ?? judged;
+      fresh = true;
     }
-    const points = cachedPoints(verdict);
+    const {points, suggestion, listed} = ruling(verdict, {bank: question.bank, prompt, answer});
+    const log = (text, value) => data('ZADD', 'accepted:' + today(), 'NX', Date.now(), JSON.stringify({prompt, answer: text, points: value}));
+    if (suggestion) {
+      // The AI took it for a misspelling: suggest the fix, already judged, so confirming it is instant.
+      if (!listed && await data('SET', judgmentKey(hash, prompt, suggestion), String(points), 'NX')) await log(suggestion, points);
+      return reply(200, {status: 'suggestion', suggestion});
+    }
+    if (fresh && points) await log(answer.trim(), points);
     return reply(200, points ? {status: 'valid', points, judged: true} : {status: 'invalid'});
   } catch (error) {
     console.error('AI judge failed:', error.message);

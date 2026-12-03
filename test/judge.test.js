@@ -18,7 +18,8 @@ test('the AI judge only rules on unlisted answers to current Dailies, once per a
   globalThis.fetch = async (url, options) => {
     const {answer} = JSON.parse(JSON.parse(options.body).contents[0].parts[0].text);
     asked.push(answer);
-    const verdict = {'bronchogenic cyst': {valid: true}, 'pumice stone': {valid: true, tier: 'rare'}, 'lever arm': {valid: true, tier: 'schooler'}}[answer] ?? {valid: false};
+    const verdict = {'moment arn': {spelling: 'Moment arm', valid: true, tier: 'rare'}, 'qwerty': {spelling: 'quartz wedge', valid: true, tier: 'deep'},
+      'bronchogenic cyst': {valid: true}, 'pumice stone': {valid: true, tier: 'rare'}, 'lever arm': {valid: true, tier: 'schooler'}}[answer] ?? {valid: false};
     return new Response(JSON.stringify({candidates: [{content: {parts: [{text: JSON.stringify(verdict)}]}}]}));
   };
   try {
@@ -43,6 +44,23 @@ test('the AI judge only rules on unlisted answers to current Dailies, once per a
     const rejected = await call(handler, {prompt: open.prompt, answer: 'pizza'});
     assert.equal(rejected.json.status, 'invalid');
     assert.deepEqual(asked, ['bronchogenic cyst', 'pumice stone', 'lever arm', 'pizza'], 'listed answers and repeat answers never reach the AI');
+
+    // A misspelling the AI recognizes comes back as a suggestion, already judged, so confirming it is instant.
+    const typo = await call(handler, {prompt: open.prompt, answer: 'moment arn'});
+    assert.equal(typo.json.status, 'suggestion');
+    const confirmed = await call(handler, {prompt: open.prompt, answer: typo.json.suggestion});
+    assert.equal(confirmed.json.status, 'valid');
+    // A distant respelling (an abbreviation spelled out) accepts the answer as typed.
+    const expanded = await call(handler, {prompt: open.prompt, answer: 'qwerty'});
+    assert.deepEqual([expanded.json.status, expanded.json.points], ['valid', 85]);
+    assert.deepEqual(asked.slice(4), ['moment arn', 'qwerty'], 'the confirmed spelling never reaches the AI');
+
+    // Every AI call is counted for the dev page.
+    const {aiUsage} = await import('../judge.js');
+    const usage = await aiUsage();
+    assert.equal(usage.days[0].requests, asked.length);
+    assert.equal(usage.days[0].judged, asked.length);
+    assert(usage.minute.now + usage.minute.previous >= asked.length);
 
     // A closed list (fixed official answers) never reaches the AI. Checked on days that have one.
     if (isClosedList(question.prompt)) {

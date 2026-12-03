@@ -195,6 +195,8 @@ header button{background:#0b1526bf}
 .urgent .answerDock #clock{color:#ff81a1;border-color:#ac4865;background:#261725}
 .urgent .inputMeter .answer{border-color:#e85e89;outline-color:#e85e89}
 .urgent .inputMeter #fill{background:#ff689a}
+.clockPaused .answerDock #clock{opacity:.55}
+.clockPaused .inputMeter .answer{opacity:.7;cursor:wait}
 .diveScreen [hidden]{display:none}
 .arrivalNotice{justify-self:center;align-self:end;border-radius:16px;background:#0b1424e8;color:#aeccdf;padding:8px 15px;font-size:15px;letter-spacing:.06em}
 .promptCard{border-radius:3px 9px 3px 9px}.promptCard small{display:block;margin-top:13px;color:#a3b5cc;letter-spacing:.09em}
@@ -435,5 +437,8 @@ body.calm .diveScreen.playing .promptCard{animation:cardDive 3s both}body.calm.k
 .devLineup{padding-left:24px}.devLineup li{margin:8px 0}.devLineup small{display:block;color:var(--muted)}.devLineup em{display:block;font-style:normal;color:#a7bdce;font-size:15px}
 .devStore{list-style:none;padding:0;margin:0;font-size:15px}.devStore li{display:flex;justify-content:space-between;gap:10px;border-bottom:1px solid #ffffff10;overflow-wrap:anywhere}.devStore b{font-weight:400;color:var(--muted);white-space:nowrap}
 .devErrors{white-space:pre-wrap;font:15px VT323,monospace;color:#ffb3c8;background:var(--abyss);padding:8px;margin:0;max-height:180px;overflow:auto}.devTools output{display:block;margin-top:4px;color:#d4deea;overflow-wrap:anywhere}
+.devTools a{color:var(--cyan);text-decoration:underline}.devCode{color:var(--pink);letter-spacing:.15em;font-size:1.3em}
 @media(max-width:540px){.devTools{padding-left:42px}}
 .devGate{display:grid;place-items:center;min-height:100svh;text-align:center;padding:24svh 16px 0}.devGate h1{font-weight:400;letter-spacing:.2em;color:var(--pink);font-size:36px;margin:0 0 14px}.devGate form{display:grid;gap:10px;width:min(320px,100%)}.devGate label{color:var(--muted);letter-spacing:.12em;text-transform:uppercase}.devGate input{border:2px solid #2b4569;background:var(--abyss);color:var(--foam);padding:10px;font-size:22px}.devGate p{min-height:1.4em;color:#ffb3c8;margin:0}
+/* The reset code form at the bottom of today's results: deliberately tiny and quiet. */
+.resetCode{display:flex;align-items:center;justify-content:flex-end;gap:4px;margin:18px 0 -18px;opacity:.45;font-size:13px}.resetCode:focus-within,.resetCode:hover{opacity:.9}.resetCode input{width:92px;padding:1px 5px;font:inherit;font-size:13px;background:#0a1424;color:#9aa9bb;border:1px solid #1d3352;min-height:0}.resetCode button.small{padding:0 6px;font-size:13px;min-height:0;line-height:1.4}.resetCode [role=status]{color:#9aa9bb;order:-1;margin-right:auto}
