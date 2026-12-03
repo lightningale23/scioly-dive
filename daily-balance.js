@@ -22,14 +22,15 @@ export const categoryOf = event => categoryByEvent.get(event);
 // Subjects that cross event lines. Two prompts sharing one stay on different days, even when their
 // events differ (an immune-system prompt and an influenza prompt, two "name a person" prompts).
 export const subjects = [
-  ['people', /scientist|inventor|pioneer|person|codebreaker/i],
+  ['people', /scientist|inventor|pioneer|person|codebreaker|astronomer|botanist/i],
   ['infection and immunity', /immun|influenza|pathogen/i],
-  ['fresh and salt water', /water|river|lake|groundwater|estuar|marine|coral|karst/i],
-  ['electronics', /circuit|schematic|logic gate|microcontroller|drivetrain|battery/i],
+  ['fresh and salt water', /water|river|lake|groundwater|estuar|marine|coral|karst|hydrolog|plankton/i],
+  ['electronics', /circuit|schematic|logic gate|microcontroller|drivetrain|battery|electromechanical/i],
   ['flight', /plane|parachute|rocket|flight|aerodynamic/i],
   ['light and spectra', /electromagnetic|spectr|wavelength|telescope|observator/i],
   ['mechanisms', /mechanism|machine|gear|linkage|drivetrain|fastener/i],
   ['heat', /\bheat|thermodynamic|thermal/i],
+  ['error and bias', /\bbias|\berror/i],
 ];
 export const subjectsOf = prompt => subjects.filter(([, pattern]) => pattern.test(prompt.split('\n')[0])).map(([name]) => name);
 

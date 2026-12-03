@@ -5,6 +5,8 @@ import { specialistPrompts3 } from './catalog-data/specialist-prompts-3.js';
 import { specialistPrompts4 } from './catalog-data/specialist-prompts-4.js';
 import { specialistPrompts5 } from './catalog-data/specialist-prompts-5.js';
 import { specialistPrompts6 } from './catalog-data/specialist-prompts-6.js';
+import { specialistPrompts7 } from './catalog-data/specialist-prompts-7.js';
+import { specialistPrompts8 } from './catalog-data/specialist-prompts-8.js';
 import { sourcedAnswers } from './catalog-data/sourced-answers.js';
 
 // Every prompt is a specialist prompt written from its event's 2027 Division C rules, so the
@@ -15,7 +17,7 @@ const officialEvents = ['Anatomy & Physiology', 'Astronomy', 'Boomilever', 'Bota
   'Remote Sensing', 'Rocks & Minerals', 'Thermodynamics', 'Water Quality', 'Wright Stuff'];
 
 export const events = officialEvents.map(name => [name,
-  [...specialistPrompts, ...specialistPrompts2, ...specialistPrompts3, ...specialistPrompts4, ...specialistPrompts5, ...specialistPrompts6].filter(([event]) => event === name)
+  [...specialistPrompts, ...specialistPrompts2, ...specialistPrompts3, ...specialistPrompts4, ...specialistPrompts5, ...specialistPrompts6, ...specialistPrompts7, ...specialistPrompts8].filter(([event]) => event === name)
     // Long lists pulled from open reference data (scripts/sourced-answers.mjs) follow the hand-written answers.
     .map(([, prompt, bank]) => [prompt, Object.hasOwn(sourcedAnswers, prompt) ? bank + '; ' + sourcedAnswers[prompt] : bank])]);
 

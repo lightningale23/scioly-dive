@@ -11,7 +11,7 @@ To use one:
 
 Size estimates are rough. Prompts estimated under 60 answers need widening, or merging with a sibling idea, before they can join the Daily rotation.
 
-Live prompts these drafts avoid: see the `specialist-prompts*.js` files (through `specialist-prompts-6.js`).
+Live prompts these drafts avoid: see the `specialist-prompts*.js` files (through `specialist-prompts-8.js`).
 
 ## Anatomy & Physiology
 
@@ -32,7 +32,6 @@ Live prompts these drafts avoid: see the `specialist-prompts*.js` files (through
 
 | Draft prompt | Rules section | Est. answers | Notes |
 | --- | --- | --- | --- |
-| Name a way a wooden structure can fail under load. | 4.c, 5.d | 40 | Buckling, crushing, shear, splitting, joint failure, glue failure, tension failure, torsion, lateral-torsional buckling. Widen with failure-testing terms to pass 60 (the truss draft is now live). |
 
 ## Botany
 
@@ -45,7 +44,6 @@ Live prompts these drafts avoid: see the `specialist-prompts*.js` files (through
 
 | Draft prompt | Rules section | Est. answers | Notes |
 | --- | --- | --- | --- |
-| Name an item on the Division C Chemistry Lab Equipment List or a probeware sensor. | 2.d, 3.b | 50 | Equipment list items plus pressure, temperature, gas and colorimeter probes. Widen with glassware to reach 60. |
 | Name a greenhouse gas, ozone-depleting substance, or gas-phase atmospheric reaction term. | 3.e | 45 | CO2, CH4, N2O, CFCs, HCFCs, HFCs, halons, ozone, chlorine radical, Montreal Protocol, ozone hole. |
 | Name a factor, plot, or method used to find a rate law or activation energy. | 3.f.ii | 45 | Initial rates, ln[A] vs t, 1/[A] vs t, Arrhenius plot, slope = −Ea/R, half-life, isolation method. Merge with stoichiometry terms (3.c). |
 
