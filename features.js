@@ -235,4 +235,44 @@ export const featuredDailies = {
     ["Anatomy & Physiology","Name a part of the digestive tract, an accessory organ, or a digestive enzyme or hormone."],
     ["Thermodynamics","Name a thermodynamics law, process, quantity, or scientist from the rules."],
   ],
+  // 2026-12-19 (planned by scripts/plan-dailies.mjs)
+  20806: [
+    ["Water Quality","Name an estuary or marine-ecology concept from Water Quality Part I."],
+    ["Forensics","Name a substance, material, or technique from the Forensics rules."],
+    ["Mission Possible","Name a simple machine, mechanical-advantage term, or form of energy a Mission Possible device could use."],
+    ["Protein Modeling","Name an amino acid, structural feature, or influenza term from Protein Modeling."],
+    ["Rocks & Minerals","Name a mineral mined as an ore of a metal."],
+    ["Circuit Lab","Name a component that has its own symbol on a circuit schematic."],
+    ["Ping Pong Parachute","Name a kind of parachute or recovery system, or a part of one."],
+  ],
+  // 2026-12-20 (planned by scripts/plan-dailies.mjs)
+  20807: [
+    ["Engineering CAD","Name a view, line type, or annotation on an engineering drawing."],
+    ["Remote Sensing","Name an Earth-observing satellite, satellite series, or onboard sensor."],
+    ["Wright Stuff","Name an aerodynamics or stability term that explains how a rubber-powered plane flies."],
+    ["Chemistry Lab","Name an element or compound that is a gas at room temperature (25 °C) and 1 atm."],
+    ["Experimental Design","Name a part of an experiment or report scored on the Experimental Design checklist."],
+    ["Dynamic Planet","Name a type of lake or pond that a limnologist would recognize."],
+    ["Disease Detectives","Name a strategy to control or prevent disease in a population."],
+  ],
+  // 2026-12-21 (planned by scripts/plan-dailies.mjs)
+  20808: [
+    ["Botany","Name a plant hormone, pigment, or biochemical a botanist studies."],
+    ["Electric Vehicle","Name a physics quantity or law you use to make an Electric Vehicle stop on target."],
+    ["Codebusters","Name a famous cipher machine, code, or encrypted message from history."],
+    ["Astronomy","Name an observatory, telescope, or detector used for multi-wavelength or multi-messenger astronomy."],
+    ["Anatomy & Physiology","Name a disease or disorder of the respiratory, digestive, or immune system."],
+    ["Boomilever","Name a structural concept or rule term from Boomilever."],
+    ["Thermodynamics","Name a material or design feature for a heat-collecting device."],
+  ],
+  // 2026-12-22 (planned by scripts/plan-dailies.mjs)
+  20809: [
+    ["Water Quality","Name a coral reef organism, water test, or marine ecology term from Water Quality."],
+    ["Protein Modeling","Name a lab method or software tool used to determine or display a protein’s 3D structure."],
+    ["Mission Possible","Name a gear, linkage, or mechanism that turns one kind of motion into another."],
+    ["Forensics","Name a natural or synthetic textile fiber that could turn up as trace evidence."],
+    ["Rocks & Minerals","Name a rock or mineral on the 2027 National Rocks and Minerals List."],
+    ["Designer Genes","Name an enzyme, technique, or molecule used in molecular genetics."],
+    ["Ping Pong Parachute","Name a design parameter, flight measurement, or physics term for a Ping Pong Parachute rocket."],
+  ],
 };
