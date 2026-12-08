@@ -1,7 +1,11 @@
 // Adds the optional letter-rule variants ("Include the letter E.") to every prompt with a large
 // enough answer list. A dive uses at most one of these.
+import { normalize } from './matching.js';
+
+// Letters are tested on the same spelling the answer checker uses (fitsLetterRule), so a name such as
+// "IL-2" or "H5" never makes a variant whose listed answers the checker would then reject.
 export function expandCatalog(events) {
-  const letters = word => word.toLowerCase().normalize('NFKD').replace(/[^a-z]/g,'');
+  const letters = normalize;
   for (const [,entries] of events) {
     for (const [prompt,bank] of [...entries]) {
       const groups = bank.split(';').map(item => item.trim().split('|'));

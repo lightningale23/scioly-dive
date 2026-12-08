@@ -42,7 +42,9 @@ for (let day = Math.max(lastPinned + 1, today + 1); day <= today + ahead; day++)
   // Events with a never-played prompt come first; events seen in the last two days rest, so a day's
   // lineup changes from one day to the next.
   const resting = event => Number((eventLastUsed.get(event) ?? -Infinity) >= day - 2);
-  byEvent.sort(([ea, [a]], [eb, [b]]) => Number(!fresh(a)) - Number(!fresh(b)) || resting(ea) - resting(eb) || staleness(a) - staleness(b) || hash(ea + day) - hash(eb + day));
+  // Yesterday's events go last of all, so an event runs two days in a row only when nothing else balances.
+  const yesterday = event => Number(eventLastUsed.get(event) === day - 1);
+  byEvent.sort(([ea, [a]], [eb, [b]]) => yesterday(ea) - yesterday(eb) || Number(!fresh(a)) - Number(!fresh(b)) || resting(ea) - resting(eb) || staleness(a) - staleness(b) || hash(ea + day) - hash(eb + day));
   // Take events in that order, skipping one only when it would unbalance the day or the new/repeat mix.
   // How many later events could still add a new prompt, or a repeat, so hopeless branches stop early.
   const freshLeft = byEvent.map((_, i) => byEvent.slice(i).filter(([, rows]) => rows.some(fresh)).length);

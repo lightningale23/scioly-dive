@@ -11,7 +11,7 @@ To use one:
 
 Size estimates are rough. Prompts estimated under 60 answers need widening, or merging with a sibling idea, before they can join the Daily rotation.
 
-Live prompts these drafts avoid: see the `specialist-prompts*.js` files (through `specialist-prompts-8.js`).
+Live prompts these drafts avoid: see the `specialist-prompts*.js` files (through `specialist-prompts-11.js`).
 
 ## Anatomy & Physiology
 
@@ -44,7 +44,6 @@ Live prompts these drafts avoid: see the `specialist-prompts*.js` files (through
 
 | Draft prompt | Rules section | Est. answers | Notes |
 | --- | --- | --- | --- |
-| Name a greenhouse gas, ozone-depleting substance, or gas-phase atmospheric reaction term. | 3.e | 45 | CO2, CH4, N2O, CFCs, HCFCs, HFCs, halons, ozone, chlorine radical, Montreal Protocol, ozone hole. |
 | Name a factor, plot, or method used to find a rate law or activation energy. | 3.f.ii | 45 | Initial rates, ln[A] vs t, 1/[A] vs t, Arrhenius plot, slope = −Ea/R, half-life, isolation method. Merge with stoichiometry terms (3.c). |
 
 ## Circuit Lab
@@ -52,7 +51,6 @@ Live prompts these drafts avoid: see the `specialist-prompts*.js` files (through
 | Draft prompt | Rules section | Est. answers | Notes |
 | --- | --- | --- | --- |
 | Name a quantity, unit, or instrument you'd use in a hands-on Circuit Lab task. | Part II | 60 | Multimeter modes, mAh, Wh, charging time, equivalent resistance, SPDT, breadboard rails, LED forward voltage. |
-| Name an op-amp or transistor circuit, configuration, or term. | 3.c.x–xi | 40 | Inverting, non-inverting, follower, summing, comparator, ideal op-amp rules, saturation, cutoff, biasing. Merge with flip-flop and timing terms (3.c.ix). |
 
 ## Codebusters
 

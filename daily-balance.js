@@ -31,6 +31,7 @@ export const subjects = [
   ['mechanisms', /mechanism|machine|gear|linkage|drivetrain|fastener/i],
   ['heat', /\bheat|thermodynamic|thermal/i],
   ['error and bias', /\bbias|\berror/i],
+  ['atmosphere and climate', /greenhouse|ozone|climate/i],
 ];
 export const subjectsOf = prompt => subjects.filter(([, pattern]) => pattern.test(prompt.split('\n')[0])).map(([name]) => name);
 
