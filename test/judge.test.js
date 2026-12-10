@@ -99,3 +99,40 @@ test('the AI judge gets the rules scope of a scoped prompt, letter variants incl
     globalThis.fetch = realFetch;
   }
 });
+
+test('a rate-limited model rests and the next model judges instead', async () => {
+  process.env.GEMINI_API_KEY = 'test-key';
+  process.env.GEMINI_MODEL = 'test-lite';
+  process.env.GEMINI_FALLBACK_MODELS = 'test-other,gemma-test';
+  const {judgeAnswer, aiUsage} = await import('../judge.js');
+  const realFetch = globalThis.fetch;
+  const called = [];
+  const quota = id => new Response(JSON.stringify({error: {code: 429, message: 'Quota exceeded',
+    details: [{'@type': 'type.googleapis.com/google.rpc.QuotaFailure', violations: [{quotaId: id}]},
+      {'@type': 'type.googleapis.com/google.rpc.RetryInfo', retryDelay: '30s'}]}}), {status: 429});
+  globalThis.fetch = async (url, options) => {
+    const model = decodeURIComponent(url.match(/models\/([^:]+):/)[1]);
+    called.push(model);
+    if (model === 'test-lite') return quota('GenerateRequestsPerDayPerProjectPerModel-FreeTier');
+    if (model === 'test-other') return quota('GenerateRequestsPerMinutePerProjectPerModel-FreeTier');
+    // Gemma gets the instructions in its message and answers in plain text.
+    assert.equal(JSON.parse(options.body).systemInstruction, undefined);
+    return new Response(JSON.stringify({candidates: [{content: {parts: [{text: 'Verdict:\n```json\n{"valid": true, "tier": "rare"}\n```'}]}}]}));
+  };
+  try {
+    assert.equal(await judgeAnswer('Name a noble gas.', 'neon'), '60');
+    assert.deepEqual(called, ['test-lite', 'test-other', 'gemma-test']);
+    // Both limited models now rest: the next answer goes straight to the one that works.
+    assert.equal(await judgeAnswer('Name a noble gas.', 'argon'), '60');
+    assert.deepEqual(called.slice(3), ['gemma-test']);
+    const {models} = await aiUsage();
+    assert.ok(models[0].rest.until - Date.now() > 60000, 'a daily limit rests the model until midnight Pacific');
+    assert.ok(models[1].rest.until - Date.now() <= 30000, 'a per-minute limit rests it for the retry delay');
+    assert.equal(models[2].judged, 2);
+  } finally {
+    globalThis.fetch = realFetch;
+    delete process.env.GEMINI_API_KEY;
+    delete process.env.GEMINI_MODEL;
+    delete process.env.GEMINI_FALLBACK_MODELS;
+  }
+});

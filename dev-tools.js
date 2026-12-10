@@ -118,16 +118,18 @@ export function mountDevTools(hooks){
     if(!box.isConnected)return;
     const n=value=>Number(value).toLocaleString('en-US');
     const ago=at=>{const m=Math.round((Date.now()-at)/60000);return m<1?'just now':m<60?m+' min ago':m<1440?Math.round(m/60)+' h ago':Math.round(m/1440)+' d ago'};
+    const rest=r=>{const m=Math.ceil((r.until-Date.now())/60000);return (m<=1?'under a minute':m<120?m+' min':Math.round(m/60)+' h')+(r.reason?' · '+r.reason:'')};
     const [t]=u.days;
     box.innerHTML=`<dl class="devStats">
         <dt>Model</dt><dd>${u.configured?esc(u.provider+' · '+(u.model||'?')):'No AI key set (judging is off)'}</dd>
         <dt>Today</dt><dd>${n(t.requests)} requests · ${n(t.judged)} answers judged · ${n(t.tokens)} tokens</dd>
         <dt>Refused</dt><dd>${t.limited?`<b style="color:#ff7a7a">${n(t.limited)} rate-limited (429)</b>`:'0 rate-limited'} · ${n(t.errors)} failed</dd>
+        <dt>Models</dt><dd>${(u.models||[]).map((m,i)=>`${i?' → ':''}${esc(m.model)} <b style="color:${m.rest?'#ff7a7a':'inherit'}">(${n(m.judged)} today${m.rest?', resting '+esc(rest(m.rest)):''})</b>`).join('')||'—'}</dd>
         <dt>Per minute</dt><dd>${n(u.minute.now)} this minute · ${n(u.minute.previous)} last minute</dd>
         <dt>Last error</dt><dd>${u.lastError?esc(ago(u.lastError.at)+': '+u.lastError.message):'none'}</dd>
       </dl>
       <ul class="devStore">${u.days.map(d=>`<li><span>day ${d.day}${d.day===day?' (today)':''}</span><b>${n(d.requests)} req · ${n(d.judged)} judged${d.limited?' · '+n(d.limited)+' × 429':''}</b></li>`).join('')}</ul>
-      <p>These are this site’s own counts (answers already judged are reused and cost nothing). Days reset at midnight Pacific, like Google’s daily quota. ${u.durable?'':'Storage isn’t durable here, so counts reset when the server restarts. '}Your actual limits and Google’s usage graphs: <a href="https://aistudio.google.com/" target="_blank" rel="noopener">Google AI Studio</a> (usage and rate limits) · <a href="https://ai.google.dev/gemini-api/docs/rate-limits" target="_blank" rel="noopener">limits by tier</a>.</p>`;
+      <p>These are this site’s own counts (answers already judged are reused and cost nothing). Days reset at midnight Pacific, like Google’s daily quota. Each model has its own free quota: when one is rate-limited, it rests (until midnight Pacific for a daily limit) and the next in line judges instead. ${u.durable?'':'Storage isn’t durable here, so counts reset when the server restarts. '}Your actual limits and Google’s usage graphs: <a href="https://aistudio.google.com/" target="_blank" rel="noopener">Google AI Studio</a> (usage and rate limits) · <a href="https://ai.google.dev/gemini-api/docs/rate-limits" target="_blank" rel="noopener">limits by tier</a>.</p>`;
   }
 
   panel.addEventListener('click',async e=>{

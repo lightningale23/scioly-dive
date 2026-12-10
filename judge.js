@@ -5,11 +5,13 @@
 // An AI-judged answer can never be the One in a Krillion.
 // Providers, by environment variable (set them in Vercel's project settings, never in the repo):
 //   GEMINI_API_KEY (+ optional GEMINI_MODEL, default gemini-flash-lite-latest, an alias Google keeps
-//   pointed at its newest Flash-Lite model): Google's Gemini API, which has a free tier.
+//   pointed at its newest Flash-Lite model, and GEMINI_FALLBACK_MODELS, see geminiModels): Google's
+//   Gemini API, which has a free tier.
 //   AZURE_OPENAI_ENDPOINT, AZURE_OPENAI_API_KEY, AZURE_OPENAI_DEPLOYMENT: Azure OpenAI.
 import {judgeScope} from './catalog-data/judge-scopes.js';
 import {closeSpelling, fitsLetterRule, matchAnswer, normalize} from './matching.js';
 import {data, durable, today} from './dive-storage.js';
+import {dailyStart} from './daily-clock.js';
 
 export const AI_POINTS = {schooler: 30, rare: 60, deep: 85};
 // Cached verdicts live under this prefix. Bump it when the judge's tiers change, so every answer is judged again.
@@ -36,48 +38,98 @@ const instructions = 'You judge answers in a Science Olympiad trivia game. The u
 // The user message: the prompt, its rules scope when it has one, and the answer.
 const message = (prompt, answer) => JSON.stringify({prompt, scope: judgeScope(prompt), answer});
 
-const geminiModel = () => process.env.GEMINI_MODEL || 'gemini-flash-lite-latest';
+// The Gemini models to try, in order. On the free tier each model has its own quota (Flash-Lite: 15 requests
+// a minute, 500 a day), so when one is used up the next takes over. GEMINI_MODEL replaces the first;
+// GEMINI_FALLBACK_MODELS (comma-separated, may be empty) replaces the rest.
+const FALLBACK_MODELS = 'gemini-3.1-flash-lite,gemini-2.5-flash-lite,gemini-flash-latest,gemma-4-31b-it';
+export const geminiModels = () => [...new Set([process.env.GEMINI_MODEL || 'gemini-flash-lite-latest',
+  ...(process.env.GEMINI_FALLBACK_MODELS ?? FALLBACK_MODELS).split(',')].map(model => model.trim()).filter(Boolean))];
+const geminiModel = () => geminiModels()[0];
 
-async function gemini(prompt, answer, usage) {
-  const model = geminiModel();
-  const request = () => fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
-    method: 'POST',
-    headers: {'Content-Type': 'application/json', 'x-goog-api-key': process.env.GEMINI_API_KEY},
-    signal: AbortSignal.timeout(4000),
-    body: JSON.stringify({
-      systemInstruction: {parts: [{text: instructions}]},
-      contents: [{role: 'user', parts: [{text: message(prompt, answer)}]}],
-      generationConfig: {
-        // Room for models that reason before answering; the reply itself is a few tokens.
-        temperature: 0, maxOutputTokens: 2048, responseMimeType: 'application/json',
-        responseSchema: {type: 'OBJECT', properties: {spelling: {type: 'STRING'}, valid: {type: 'BOOLEAN'}, tier: {type: 'STRING', enum: ['schooler', 'rare', 'deep']}},
-        required: ['spelling', 'valid'], propertyOrdering: ['spelling', 'valid', 'tier']},
-      },
-    }),
-  });
-  // Gemini sometimes answers 503 ("high demand") or 429; try up to three times, briefly apart.
-  let response;
-  for (let attempt = 0; attempt < 3; attempt++) {
-    if (attempt) await new Promise(done => setTimeout(done, 600 * attempt));
-    response = await request();
+// A model that answered 429 (or can't be used) is skipped until its quota comes back: until midnight
+// Pacific for a daily quota, when Google resets it, or for the retry delay Google gives for a per-minute
+// one. This keeps the site from spending requests on a model that will only refuse them.
+const blockKey = model => 'ai-blocked:' + model;
+async function blocked(model) {
+  try { return JSON.parse(await data('GET', blockKey(model)) ?? 'null'); } catch { return null; }
+}
+async function block(model, seconds, reason) {
+  seconds = Math.max(5, Math.ceil(seconds));
+  await data('SET', blockKey(model), JSON.stringify({until: Date.now() + seconds * 1000, reason}), 'EX', seconds).catch(() => {});
+}
+const untilMidnight = () => (dailyStart(today() + 1) - Date.now()) / 1000;
+// How long to rest a model after a 429, from Google's error details.
+function restFor(error) {
+  const details = error?.details ?? [];
+  const quotas = details.flatMap(detail => detail.violations ?? []).map(violation => violation.quotaId ?? '').join(' ');
+  if (/PerDay/i.test(quotas) || /limit: 0\b/.test(error?.message ?? '')) return untilMidnight();
+  const delay = details.find(detail => detail.retryDelay)?.retryDelay;
+  return Math.min(parseFloat(delay) || 60, 3600);
+}
+
+// Gemma models take no system instruction or JSON schema, so they get the instructions in the message
+// and the reply's JSON is read from its text.
+function geminiBody(model, prompt, answer) {
+  if (model.startsWith('gemma')) return {
+    contents: [{role: 'user', parts: [{text: instructions + '\n\n' + message(prompt, answer)}]}],
+    generationConfig: {temperature: 0, maxOutputTokens: 2048},
+  };
+  return {
+    systemInstruction: {parts: [{text: instructions}]},
+    contents: [{role: 'user', parts: [{text: message(prompt, answer)}]}],
+    generationConfig: {
+      // Room for models that reason before answering; the reply itself is a few tokens.
+      temperature: 0, maxOutputTokens: 2048, responseMimeType: 'application/json',
+      responseSchema: {type: 'OBJECT', properties: {spelling: {type: 'STRING'}, valid: {type: 'BOOLEAN'}, tier: {type: 'STRING', enum: ['schooler', 'rare', 'deep']}},
+      required: ['spelling', 'valid'], propertyOrdering: ['spelling', 'valid', 'tier']},
+    },
+  };
+}
+
+// Tries each model once, in order, skipping rested ones, and stops after about 8 seconds so a player
+// isn't kept waiting. A 429 rests that model; a 500 or 503 ("high demand") or a timeout moves on to the next.
+async function gemini(prompt, answer, usage, models = geminiModels()) {
+  const started = Date.now();
+  let failure;
+  for (const model of models) {
+    if (Date.now() - started > 8000) break;
+    if (await blocked(model)) { usage.skipped++; continue; }
+    let response;
+    try {
+      response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json', 'x-goog-api-key': process.env.GEMINI_API_KEY},
+        signal: AbortSignal.timeout(model.startsWith('gemma') ? 7000 : 4000),
+        body: JSON.stringify(geminiBody(model, prompt, answer)),
+      });
+    } catch (error) {
+      usage.requests++;
+      failure = new Error(model + ': ' + error.message);
+      continue;
+    }
     usage.requests++;
-    if (response.status === 429) usage.limited++;
-    if (![429, 500, 503].includes(response.status)) break;
+    if (!response.ok) {
+      const body = await response.text();
+      let error = {message: body};
+      try { error = JSON.parse(body).error ?? error; } catch {}
+      failure = new Error('Gemini request failed: ' + model + ' ' + response.status + ' ' + String(error.message).slice(0, 160));
+      if (response.status === 429) { usage.limited++; await block(model, restFor(error), 'rate limit'); }
+      // A model this key can't use (retired, not on the free tier, or refusing the request's options).
+      else if ([400, 403, 404].includes(response.status) && models.length > 1) await block(model, 3600, 'error ' + response.status);
+      else if (![500, 502, 503, 504].includes(response.status)) throw failure;
+      continue;
+    }
+    const reply = await response.json();
+    usage.tokens += reply.usageMetadata?.totalTokenCount ?? 0;
+    usage.model = model;
+    const candidate = reply.candidates?.[0];
+    // Skip any reasoning ("thought") parts and read the first JSON object in the answer text.
+    const text = (candidate?.content?.parts ?? []).filter(part => !part.thought).map(part => part.text ?? '').join('');
+    const json = text.match(/\{[^{}]*"valid"[^{}]*\}/)?.[0] ?? text.match(/\{[\s\S]*?\}/)?.[0];
+    if (!json) { failure = new Error(model + ' gave no verdict (finish reason ' + (candidate?.finishReason ?? 'none') + ')'); continue; }
+    return JSON.parse(json);
   }
-  if (!response.ok) {
-    const body = await response.text();
-    let reason = body;
-    try { reason = JSON.parse(body).error?.message ?? body; } catch {}
-    throw new Error('Gemini request failed: ' + response.status + ' ' + reason.slice(0, 160));
-  }
-  const reply = await response.json();
-  usage.tokens += reply.usageMetadata?.totalTokenCount ?? 0;
-  const candidate = reply.candidates?.[0];
-  // Skip any reasoning ("thought") parts and read the first JSON object in the answer text.
-  const text = (candidate?.content?.parts ?? []).filter(part => !part.thought).map(part => part.text ?? '').join('');
-  const json = text.match(/\{[\s\S]*?\}/)?.[0];
-  if (!json) throw new Error('Gemini gave no verdict (finish reason ' + (candidate?.finishReason ?? 'none') + ')');
-  return JSON.parse(json);
+  throw failure ?? new Error('Every AI model is resting after its rate limit');
 }
 
 async function azure(prompt, answer, usage) {
@@ -107,7 +159,7 @@ export const judgeConfigured = () => Boolean(process.env.GEMINI_API_KEY
 // when the provider fails.
 export async function judgeAnswer(prompt, answer) {
   if (!judgeConfigured()) return null;
-  const usage = {requests: 0, limited: 0, tokens: 0};
+  const usage = {requests: 0, limited: 0, skipped: 0, tokens: 0};
   let reply;
   try {
     reply = await (process.env.GEMINI_API_KEY ? gemini : azure)(prompt, answer, usage);
@@ -148,7 +200,8 @@ export const judgmentKey = (hash, prompt, answer) => JUDGMENT_CACHE + hash(JSON.
 // site's own counts. Counting never gets in the way of judging.
 async function recordUsage(usage, error) {
   const day = 'ai-usage:' + today(), minute = 'ai-minute:' + Math.floor(Date.now() / 60000);
-  const counts = {requests: usage.requests, tokens: usage.tokens, limited: usage.limited, judged: error ? 0 : 1, errors: error ? 1 : 0};
+  const counts = {requests: usage.requests, tokens: usage.tokens, limited: usage.limited, judged: error ? 0 : 1, errors: error ? 1 : 0,
+    ...usage.model && {['by:' + usage.model]: 1}};
   await Promise.allSettled([
     ...Object.entries(counts).filter(([, n]) => n).map(([field, n]) => data('HINCRBY', day, field, n)),
     data('EXPIRE', day, 3456000),
@@ -158,19 +211,23 @@ async function recordUsage(usage, error) {
 }
 export async function aiUsage() {
   const days = Array.from({length: 7}, (_, i) => today() - i);
-  const [counts, now, previous, lastError] = await Promise.all([
+  const models = process.env.GEMINI_API_KEY ? geminiModels() : [];
+  const [counts, now, previous, lastError, rests] = await Promise.all([
     Promise.all(days.map(d => data('HGETALL', 'ai-usage:' + d).catch(() => null))),
     data('GET', 'ai-minute:' + Math.floor(Date.now() / 60000)),
     data('GET', 'ai-minute:' + (Math.floor(Date.now() / 60000) - 1)),
     data('GET', 'ai-last-error'),
+    Promise.all(models.map(blocked)),
   ]);
   // Upstash returns HGETALL as [field, value, field, value, ...].
-  const read = value => Object.fromEntries(['requests', 'judged', 'tokens', 'limited', 'errors'].map(field =>
-    [field, Number((Array.isArray(value) ? value[value.indexOf(field) + 1] : value?.[field]) ?? 0) || 0]));
+  const field = (value, name) => Number((Array.isArray(value) ? value[value.indexOf(name) + 1] : value?.[name]) ?? 0) || 0;
+  const read = value => Object.fromEntries(['requests', 'judged', 'tokens', 'limited', 'errors'].map(name => [name, field(value, name)]));
   return {
     configured: judgeConfigured(), provider: process.env.GEMINI_API_KEY ? 'gemini' : judgeConfigured() ? 'azure' : null,
     model: process.env.GEMINI_API_KEY ? geminiModel() : process.env.AZURE_OPENAI_DEPLOYMENT, durable,
     days: days.map((day, i) => ({day, ...read(counts[i])})),
+    // Each model in the fallback order: answers it judged today, and whether it is resting after a 429.
+    models: models.map((model, i) => ({model, judged: field(counts[0], 'by:' + model), rest: rests[i]})),
     minute: {now: Number(now) || 0, previous: Number(previous) || 0},
     lastError: lastError ? JSON.parse(lastError) : null,
   };

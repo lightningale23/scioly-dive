@@ -29,7 +29,7 @@ export function account(req) {
 const redisUrl = process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL;
 const redisToken = process.env.UPSTASH_REDIS_REST_TOKEN || process.env.KV_REST_API_TOKEN;
 export const durable = Boolean(redisUrl && redisToken);
-const memory = new Map();
+const memory = new Map(), expiry = new Map();
 export async function data(command, key, ...args) {
   key = 'scioly:v1:' + key;
   if (durable) {
@@ -41,10 +41,13 @@ export async function data(command, key, ...args) {
     if (!response.ok || result.error) throw new Error('Storage request failed');
     return result.result;
   }
+  if (expiry.get(key) <= Date.now()) { memory.delete(key); expiry.delete(key); }
   if (command === 'GET') return memory.get(key) ?? null;
   if (command === 'SET') {
     if (args.includes('NX') && memory.has(key)) return null;
     if (memory.size < 10000 || memory.has(key)) memory.set(key, args[0]);
+    const seconds = args.indexOf('EX') > 0 ? Number(args[args.indexOf('EX') + 1]) : 0;
+    if (seconds) expiry.set(key, Date.now() + seconds * 1000); else expiry.delete(key);
     return 'OK';
   }
   if (command === 'ZADD') {

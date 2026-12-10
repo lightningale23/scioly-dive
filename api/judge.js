@@ -11,7 +11,7 @@
 import {fitsLetterRule, matchAnswer} from '../matching.js';
 import {questionFor} from '../answer-bank.js';
 import {data, durable, hash, today} from '../dive-storage.js';
-import {judgeAnswer, judgeConfigured, judgmentKey, ruling} from '../judge.js';
+import {geminiModels, judgeAnswer, judgeConfigured, judgmentKey, ruling} from '../judge.js';
 import {isClosedList} from '../catalog-data/closed-lists.js';
 
 const origins = (process.env.ALLOWED_ORIGINS || 'https://lightningale23.github.io').split(',').map(origin => origin.trim());
@@ -51,7 +51,7 @@ export default async function handler(req, res) {
     if (req.method === 'GET' && new URL(req.url, 'http://local').searchParams.has('health')) {
       // Says whether judging can run, without revealing any key. ?health=deep also makes one test call.
       const health = {configured: judgeConfigured(), provider: process.env.GEMINI_API_KEY ? 'gemini' : judgeConfigured() ? 'azure' : null,
-        model: process.env.GEMINI_API_KEY ? process.env.GEMINI_MODEL || 'gemini-flash-lite-latest' : undefined, durableStorage: durable,
+        model: process.env.GEMINI_API_KEY ? geminiModels()[0] : undefined, models: process.env.GEMINI_API_KEY ? geminiModels() : undefined, durableStorage: durable,
         storageVariables: Object.keys(process.env).filter(name => /^(KV_|UPSTASH_|REDIS_)/.test(name)).sort(), reviewTokenSet: Boolean(process.env.REVIEW_TOKEN)};
       if (new URL(req.url, 'http://local').searchParams.get('health') === 'deep' && health.configured) {
         try { health.testJudgment = await judgeAnswer('Name a noble gas.', 'neon'); } catch (error) { health.error = String(error.message).slice(0, 200); }
