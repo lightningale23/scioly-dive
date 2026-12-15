@@ -285,4 +285,64 @@ export const featuredDailies = {
     ["Anatomy & Physiology","Name a part of the digestive tract, an accessory organ, or a digestive enzyme or hormone."],
     ["Rocks & Minerals","Name a mineral mined as an ore of a metal."],
   ],
+  // 2026-12-24 (planned by scripts/plan-dailies.mjs)
+  20811: [
+    ["Designer Genes","Name an enzyme, technique, or molecule used in molecular genetics."],
+    ["Water Quality","Name a water treatment step or water pollutant."],
+    ["Forensics","Name a natural or synthetic textile fiber that could turn up as trace evidence."],
+    ["Botany","Name a plant disease, pest, or nutrient deficiency."],
+    ["Astronomy","Name an object or galactic feature from the 2027 Astronomy rules."],
+    ["Hovercraft","Name a physics concept, part, or rule term from the Hovercraft event."],
+    ["Ping Pong Parachute","Name a kind of parachute or recovery system, or a part of one."],
+  ],
+  // 2026-12-25 (planned by scripts/plan-dailies.mjs)
+  20812: [
+    ["Thermodynamics","Name an engine, refrigerator, or thermodynamic cycle that turns heat into work or moves heat around."],
+    ["Protein Modeling","Name an amino acid, structural feature, or influenza term from Protein Modeling."],
+    ["Engineering CAD","Name a sketch constraint or assembly mate in a CAD program."],
+    ["Codebusters","Name a person famous for making or breaking ciphers."],
+    ["Disease Detectives","Name a strategy to control or prevent disease in a population."],
+    ["Circuit Lab","Name a component that has its own symbol on a circuit schematic."],
+    ["Remote Sensing","Name an Earth-observing satellite, satellite series, or onboard sensor."],
+  ],
+  // 2026-12-26 (planned by scripts/plan-dailies.mjs)
+  20813: [
+    ["Dynamic Planet","Name a type of lake or pond that a limnologist would recognize."],
+    ["Electric Vehicle","Name a part of an Electric Vehicle’s drivetrain, from the battery to the wheels."],
+    ["Experimental Design","Name a part of an experiment or report scored on the Experimental Design checklist."],
+    ["Chemistry Lab","Name a piece of glassware or equipment in a chemistry lab."],
+    ["Anatomy & Physiology","Name a disease or disorder of the respiratory, digestive, or immune system."],
+    ["Boomilever","Name a wood, adhesive, or joint used to build a Boomilever."],
+    ["Rocks & Minerals","Name a rock or mineral on the 2027 National Rocks and Minerals List."],
+  ],
+  // 2026-12-27 (planned by scripts/plan-dailies.mjs)
+  20814: [
+    ["Designer Genes","Name a kind of DNA mutation or DNA damage, or a way a cell repairs it."],
+    ["Water Quality","Name an estuary or marine-ecology concept from Water Quality Part I."],
+    ["Ping Pong Parachute","Name a design parameter, flight measurement, or physics term for a Ping Pong Parachute rocket."],
+    ["Forensics","Name a fingerprint pattern, ridge detail, or technique for finding, lifting, or classifying prints."],
+    ["Botany","Name a plant hormone, pigment, or biochemical a botanist studies."],
+    ["Astronomy","Name an observatory, telescope, or detector used for multi-wavelength or multi-messenger astronomy."],
+    ["Mission Possible","Name a gear, linkage, or mechanism that turns one kind of motion into another."],
+  ],
+  // 2026-12-28 (planned by scripts/plan-dailies.mjs)
+  20815: [
+    ["Protein Modeling","Name a lab method or software tool used to determine or display a protein’s 3D structure."],
+    ["Circuit Lab","Name a DC circuit idea, component, or pioneer from Circuit Lab."],
+    ["Engineering CAD","Name an Onshape feature, CAD tool, or engineering-drawing term."],
+    ["Codebusters","Name a cipher, code type, or cryptanalysis technique from Codebusters."],
+    ["Disease Detectives","Name a pathogen (virus, bacterium, parasite, fungus, or prion) that causes human disease."],
+    ["Remote Sensing","Name a term from Earth’s energy balance or a climate feedback."],
+    ["Thermodynamics","Name a material or design feature for a heat-collecting device."],
+  ],
+  // 2026-12-29 (planned by scripts/plan-dailies.mjs)
+  20816: [
+    ["Chemistry Lab","Name a type of chemical reaction or a classic reaction demonstration."],
+    ["Dynamic Planet","Name a way people change, use, or protect rivers and groundwater."],
+    ["Experimental Design","Name a measuring tool an Experimental Design team could use to collect quantitative data."],
+    ["Electric Vehicle","Name a physics quantity or law you use to make an Electric Vehicle stop on target."],
+    ["Anatomy & Physiology","Name a structure of the respiratory tract or lungs."],
+    ["Hovercraft","Name a physics equation, unit, or quantity used to plan or score a hovercraft run."],
+    ["Rocks & Minerals","Name a gemstone or a named gem variety."],
+  ],
 };
