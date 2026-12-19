@@ -23,7 +23,7 @@ export const categoryOf = event => categoryByEvent.get(event);
 // events differ (an immune-system prompt and an influenza prompt, two "name a person" prompts).
 export const subjects = [
   ['people', /scientist|inventor|pioneer|person|codebreaker|astronomer|botanist/i],
-  ['infection and immunity', /immun|influenza|pathogen/i],
+  ['infection and immunity', /immun|influenza|pathogen|vaccin/i],
   ['fresh and salt water', /water|river|lake|groundwater|estuar|marine|coral|karst|hydrolog|plankton/i],
   ['electronics', /circuit|schematic|logic gate|microcontroller|drivetrain|battery|electromechanical/i],
   ['flight', /plane|parachute|rocket|flight|aerodynamic/i],
@@ -31,7 +31,7 @@ export const subjects = [
   ['mechanisms', /mechanism|machine|gear|linkage|drivetrain|fastener/i],
   ['heat', /\bheat|thermodynamic|thermal/i],
   ['error and bias', /\bbias|\berror/i],
-  ['atmosphere and climate', /greenhouse|ozone|climate/i],
+  ['atmosphere and climate', /greenhouse|ozone|climate|atmospher/i],
 ];
 export const subjectsOf = prompt => subjects.filter(([, pattern]) => pattern.test(prompt.split('\n')[0])).map(([name]) => name);
 

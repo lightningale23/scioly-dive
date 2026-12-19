@@ -11,7 +11,7 @@ To use one:
 
 Size estimates are rough. Prompts estimated under 60 answers need widening, or merging with a sibling idea, before they can join the Daily rotation.
 
-Live prompts these drafts avoid: see the `specialist-prompts*.js` files (through `specialist-prompts-11.js`).
+Live prompts these drafts avoid: see the `specialist-prompts*.js` files (through `specialist-prompts-13.js`).
 
 ## Anatomy & Physiology
 
@@ -68,7 +68,6 @@ Live prompts these drafts avoid: see the `specialist-prompts*.js` files (through
 | Draft prompt | Rules section | Est. answers | Notes |
 | --- | --- | --- | --- |
 | Name a type of bias, error, or confounding in an epidemiologic study. | 3.b.ii.9 | 40 | Selection, recall, interviewer, misclassification, healthy worker effect, loss to follow-up, confounding by indication. Merge with study-quality terms. |
-| Name a mode of disease transmission or a link in the chain of infection. | 3.b.ii.6 | 50 | Direct contact, droplet, airborne, vehicle-borne, vector-borne, fomite, fecal-oral, vertical transmission, reservoir, portal of entry. |
 
 ## Dynamic Planet
 
@@ -146,4 +145,3 @@ Live prompts these drafts avoid: see the `specialist-prompts*.js` files (through
 
 | Draft prompt | Rules section | Est. answers | Notes |
 | --- | --- | --- | --- |
-| Name a trim problem or flight behavior you could see on a test flight. | 4.e | 40 | Stall, dive, spiral dive, porpoising, Dutch roll, mush, wing drop, torque roll, ceiling hit. Merge with fixes (add washin, shift CG). |
