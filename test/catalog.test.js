@@ -53,6 +53,26 @@ test('corrections require a unique close spelling, and numeric punctuation matte
   assert.equal(matchAnswer([{canonical:'12',aliases:[]}],'-12').match,undefined);
   assert.equal(matchAnswer([{canonical:'12',aliases:[]}],'1.2').match,undefined);
 });
+
+test('an answer typed without its generic last words is completed only when it can mean one answer',()=>{
+  const bank=['Type IIP supernova','Type IIL supernova','Type Ia supernova','pair-instability supernova','Thorne-Żytkow object','Herbig–Haro object',
+    'central compact object','Wolf-Rayet star','red giant star','red dwarf star','lead star','cutoff point']
+    .map(canonical=>({canonical,aliases:[]}));
+  const prompt='Name a type of star, stellar remnant, or stellar explosion.';
+  const completed=answer=>matchAnswer(bank,answer,prompt).suggestion;
+  assert.equal(completed('type IIp'),'Type IIP supernova');
+  assert.equal(completed('Thorne Zytkow'),'Thorne-Żytkow object');
+  assert.equal(completed('Wolf-Rayets'),'Wolf-Rayet star');
+  // Ambiguous, an everyday word, or a specific word left off: no suggestion.
+  assert.equal(completed('red'),undefined);
+  assert.equal(completed('lead'),undefined);
+  assert.equal(completed('cutoff'),undefined);
+  assert.equal(completed('Type'),undefined);
+  assert.equal(completed('pair'),undefined);
+  // A real one: today's Astronomy prompt lists "Type IIP supernova".
+  const stars=questions.flatMap(([,rows])=>rows).find(row=>row.prompt===prompt);
+  assert.equal(matchAnswer(stars.bank,'type IIp',prompt).suggestion,'Type IIP supernova');
+});
 test('a dive can have zero or one spelling challenge across seven different events',()=>{
   const counts=new Set();
   for(let seed=0;seed<500;seed++){

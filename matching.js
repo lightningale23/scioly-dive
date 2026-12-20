@@ -40,24 +40,61 @@ export function fitsLetterRule(prompt,answer){
   return rule[1]==='Include'?spelling.includes(letter):rule[1]==='Start with'?spelling.startsWith(letter):spelling.endsWith(letter);
 }
 
+// A name's words as typed, accents dropped ("Thorne-\u017bytkow" gives Thorne, Zytkow).
+const wordsOf=value=>value.normalize('NFKD').replace(/[\u0300-\u036f]/g,'').split(/[^A-Za-z0-9]+/).filter(Boolean);
+const words=value=>wordsOf(value).map(word=>word.toLowerCase());
 const indexes=new WeakMap();
 function indexFor(bank){
   let index=indexes.get(bank);
   if(index)return index;
-  const exact=new Map(), byLength=new Map();
+  const exact=new Map(), byLength=new Map(), starts=new Map(), uses=new Map();
   for(const entry of bank){
     // "Boyle\u2019s law" also matches "Boyle law": players often drop the possessive.
     const names=[entry.canonical,...entry.aliases];
     for(const name of names)if(/['\u2019]s\b/.test(name))names.push(name.replace(/['\u2019]s\b/g,''));
+    const own=new Set();
     for(const name of names){
       const key=normalize(name);
       if(!exact.has(key))exact.set(key,entry);
       if(!byLength.has(key.length))byLength.set(key.length,[]);
       byLength.get(key.length).push([key,entry,fold(key)]);
+      // Each spelling's opening words, for answers typed without their last words; see partialAnswer.
+      const shown=wordsOf(name), tokens=shown.map(word=>word.toLowerCase());
+      for(const token of tokens)own.add(token);
+      for(let end=1;end<tokens.length;end++){
+        const start=tokens.slice(0,end).join('');
+        if(!starts.has(start))starts.set(start,[]);
+        // A name (capitalized) or a code with a digit ("Type IIP", "Wolf-Rayet", "74x163") marks a
+        // specific answer; one lowercase everyday word ("point", "radio") does not.
+        const named=end>1||shown.slice(0,end).some(word=>/^[A-Z]|\d/.test(word));
+        starts.get(start).push({entry,name,typed:tokens.slice(0,end),left:tokens.slice(end),length:key.length,named});
+      }
     }
+    // How many answers use each word: words many answers share ("supernova", "syndrome", "law") are
+    // the generic part of a name, and words few answers use are the part that tells them apart.
+    for(const token of own)uses.set(token,(uses.get(token)??0)+1);
   }
   for(const entry of bank)exact.set(normalize(entry.canonical),entry);
-  index={exact,byLength};indexes.set(bank,index);return index;
+  index={exact,byLength,starts,uses};indexes.set(bank,index);return index;
+}
+
+// An answer typed as only the opening words of a listed one ("Type IIP" for "Type IIP supernova",
+// "Pallister-Killian" for "Pallister\u2013Killian syndrome") is suggested in full when those words can
+// mean only that answer, they include a word few answers use, and every word left off is generic:
+// shared by at least three answers or found in the prompt. The words typed must also be a name, a code
+// or more than one word, and at least a quarter of the name's letters. So a player has to know the
+// answer: a bare "point" or "second" can't fish for "point mutation" or "second dredge-up".
+// Returns the listed spelling to suggest, if any.
+function partialAnswer({starts,uses},keys,prompt){
+  const promptWords=new Set(words(prompt.split('\n')[0]));
+  const generic=token=>(uses.get(token)??0)>=3||promptWords.has(token);
+  for(const key of keys){
+    const found=key.length>=4?starts.get(key):undefined;
+    if(!found||new Set(found.map(start=>start.entry)).size!==1)continue;
+    const fits=found.filter(start=>start.named&&key.length*4>=start.length&&start.typed.some(token=>!generic(token))
+      &&start.left.every(generic)&&fitsLetterRule(prompt,start.name));
+    if(fits.length)return (fits.find(start=>start.name===start.entry.canonical)??fits[0]).name;
+  }
 }
 const unitNames={A:'ampere',F:'farad',H:'henry','Ω':'ohm',S:'siemens',V:'volt',W:'watt',C:'coulomb',N:'newton',Pa:'pascal',m:'metre',g:'gram',s:'second',J:'joule',K:'kelvin',Hz:'hertz',T:'tesla',rad:'radian',mol:'mole',L:'litre',l:'litre'};
 const prefixNames={'':'',Q:'quetta',R:'ronna',Y:'yotta',Z:'zetta',E:'exa',P:'peta',T:'tera',G:'giga',M:'mega',k:'kilo',h:'hecto',da:'deca',d:'deci',c:'centi',m:'milli',μ:'micro',u:'micro',n:'nano',p:'pico',f:'femto',a:'atto',z:'zepto',y:'yocto',r:'ronto',q:'quecto'};
@@ -93,13 +130,16 @@ export function matchAnswer(bank,answer,prompt=''){
   // Listed spellings already obey the letter rule; derived ones (a dropped possessive) must too.
   const direct=exact.get(normalize(answer))??exact.get(guess);
   if(direct)return fits?{match:direct}:{};
+  const singular=pluralize.singular(typed);
   if(fits){
-    const equivalents=[pluralize.singular(typed),typed.replace(/colour/gi,'color').replace(/centre/gi,'center').replace(/fibre/gi,'fiber')];
+    const equivalents=[singular,typed.replace(/colour/gi,'color').replace(/centre/gi,'center').replace(/fibre/gi,'fiber')];
     for(const variant of equivalents){
       const match=exact.get(normalize(variant));
       if(match)return {match};
     }
   }
+  const completed=partialAnswer(indexFor(bank),[guess,normalize(singular)],prompt);
+  if(completed)return {suggestion:completed};
   const threshold=allowance(guess.length);
   if(!threshold)return {};
   // A sound-alike slip costs half an edit. Ties go to a spelling with the same first letter
