@@ -240,8 +240,8 @@ function play(resumed){
      else{notice.hidden=true;app.querySelector('input').focus()}
      draw();
    }
-   // The clock stands still while an answer is being checked (submit() pushes the deadline back after).
-   if(state==='checking')return;
+   // The clock stands still while a new answer is being checked (submit() pushes the deadline back after).
+   if(state==='checking'&&screen.classList.contains('clockPaused'))return;
    if(dev.frozen!=null)deadline=now+dev.frozen;
    const left=Math.max(0,deadline-now);
    if(left<=5000 && !screen.classList.contains('urgent')){
@@ -288,13 +288,18 @@ async function submit(answer){
  state=answer?'checking':'skipping';
  if(!answer)clearInterval(timer);
  // While an answer is checked (the AI judge can take a few seconds) the clock pauses and the answer box
- // stays locked, so the wait never costs time and nothing can be typed meanwhile.
+ // stays locked, so the wait never costs time and nothing can be typed meanwhile. Only an answer's first
+ // check this round pauses: sending the same answer again keeps the clock running, so spamming Enter
+ // on a rejected answer can't stall the round.
+ const key=answer.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g,'').replace(/\s+/g,' ').trim();
+ const tried=question.tried??=new Set(), repeat=tried.has(key), paused=Boolean(answer)&&!repeat;
+ if(answer)tried.add(key);
  const pausedAt=Date.now(),screen=app.querySelector('.diveScreen');
- if(answer)screen.classList.add('clockPaused');
+ if(paused)screen.classList.add('clockPaused');
  input.readOnly=true;
  form.querySelector('[type=submit]').disabled=true;
  feedback.className='guessFeedback';
- feedback.textContent=answer?'Checking… · clock paused':'';
+ feedback.textContent=!answer?'':repeat?'Checking again… · clock running':'Checking… · clock paused';
  let verdict;
  try{
    verdict=await api({action:'validate',seed,round,mode,first:firstEvent,dive,answer,prompt:question.prompt});
@@ -302,7 +307,7 @@ async function submit(answer){
    verdict={status:answer?'unverified':'skipped',points:0,examples:[]};
  }
  if(dive!==activeDive || round!==activeRound || state!==(answer?'checking':'skipping'))return;
- if(answer){
+ if(paused){
    screen.classList.remove('clockPaused');
    if(dev.frozen==null){deadline+=Date.now()-pausedAt;saveProgress({readyAt:pausedAt,deadline})}
  }
