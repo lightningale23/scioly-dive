@@ -345,4 +345,74 @@ export const featuredDailies = {
     ["Rocks & Minerals","Name a crystal system, silicate structure, or mineral group used to classify minerals."],
     ["Thermodynamics","Name an everyday example of heat moving by conduction, convection, or radiation."],
   ],
+  // 2026-12-30 (planned by scripts/plan-dailies.mjs)
+  20817: [
+    ["Designer Genes","Name a term for building or reading a phylogenetic tree."],
+    ["Forensics","Name a pollen, seed, or soil clue that could tie a suspect to a crime scene."],
+    ["Wright Stuff","Name an aerodynamics or stability term that explains how a rubber-powered plane flies."],
+    ["Water Quality","Name a water treatment step or water pollutant."],
+    ["Botany","Name a fossil plant, extinct plant group, or landmark in plant evolution."],
+    ["Codebusters","Name a clue, technique, or term used to solve a Codebusters cipher by hand."],
+    ["Chemistry Lab","Name an element or compound that is a gas at room temperature (25 °C) and 1 atm."],
+  ],
+  // 2026-12-31 (planned by scripts/plan-dailies.mjs)
+  20818: [
+    ["Remote Sensing","Name an Earth-observing satellite, satellite series, or onboard sensor."],
+    ["Botany","Name a fruit type or a way plants spread their seeds."],
+    ["Experimental Design","Name a statistic, graph type, or data-analysis term used in an Experimental Design report."],
+    ["Astronomy","Name an observatory, telescope, or detector used for multi-wavelength or multi-messenger astronomy."],
+    ["Disease Detectives","Name an epidemiology term, measure, or study design."],
+    ["Circuit Lab","Name a component that has its own symbol on a circuit schematic."],
+    ["Ping Pong Parachute","Name a kind of parachute or recovery system, or a part of one."],
+  ],
+  // 2027-01-01 (planned by scripts/plan-dailies.mjs)
+  20819: [
+    ["Rocks & Minerals","Name a mineral mined as an ore of a metal."],
+    ["Protein Modeling","Name a lab method or software tool used to determine or display a protein’s 3D structure."],
+    ["Electric Vehicle","Name a part of an Electric Vehicle’s drivetrain, from the battery to the wheels."],
+    ["Dynamic Planet","Name a freshwater landform, process, or feature from the study of rivers, lakes, and groundwater."],
+    ["Anatomy & Physiology","Name a disease or disorder of the respiratory, digestive, or immune system."],
+    ["Hovercraft","Name a physics concept, part, or rule term from the Hovercraft event."],
+    ["Mission Possible","Name an everyday device built around a pulley, screw, wedge, or ramp."],
+  ],
+  // 2027-01-02 (planned by scripts/plan-dailies.mjs)
+  20820: [
+    ["Boomilever","Name a way a wooden structure fails under load, or a defect that weakens wood."],
+    ["Forensics","Name a fingerprint pattern, ridge detail, or technique for finding, lifting, or classifying prints."],
+    ["Engineering CAD","Name a sketch constraint or assembly mate in a CAD program."],
+    ["Designer Genes","Name a kind of DNA mutation or DNA damage, or a way a cell repairs it."],
+    ["Water Quality","Name an estuary or marine-ecology concept from Water Quality Part I."],
+    ["Chemistry Lab","Name a piece of glassware or equipment in a chemistry lab."],
+    ["Codebusters","Name a person famous for making or breaking ciphers."],
+  ],
+  // 2027-01-03 (planned by scripts/plan-dailies.mjs)
+  20821: [
+    ["Disease Detectives","Name a strategy to control or prevent disease in a population."],
+    ["Remote Sensing","Name a term from Earth’s energy balance or a climate feedback."],
+    ["Botany","Name a plant hormone, pigment, or biochemical a botanist studies."],
+    ["Thermodynamics","Name a material or design feature for a heat-collecting device."],
+    ["Ping Pong Parachute","Name a design parameter, flight measurement, or physics term for a Ping Pong Parachute rocket."],
+    ["Astronomy","Name a spectral class, spectral line, or law used to read the spectrum of a star."],
+    ["Experimental Design","Name a part of an experiment or report scored on the Experimental Design checklist."],
+  ],
+  // 2027-01-04 (planned by scripts/plan-dailies.mjs)
+  20822: [
+    ["Electric Vehicle","Name a physics quantity or law you use to make an Electric Vehicle stop on target."],
+    ["Rocks & Minerals","Name a rock or mineral on the 2027 National Rocks and Minerals List."],
+    ["Anatomy & Physiology","Name a structure of the respiratory tract or lungs."],
+    ["Circuit Lab","Name a DC circuit idea, component, or pioneer from Circuit Lab."],
+    ["Protein Modeling","Name a protein secondary structure, motif, domain, or fold."],
+    ["Mission Possible","Name a gear, linkage, or mechanism that turns one kind of motion into another."],
+    ["Dynamic Planet","Name a type of lake or pond that a limnologist would recognize."],
+  ],
+  // 2027-01-05 (planned by scripts/plan-dailies.mjs)
+  20823: [
+    ["Engineering CAD","Name an Onshape feature, CAD tool, or engineering-drawing term."],
+    ["Forensics","Name a lab technique or instrument a forensic scientist uses to analyze evidence."],
+    ["Wright Stuff","Name a part, trim adjustment, or rule term for a rubber-powered free-flight plane."],
+    ["Designer Genes","Name a term from Mendelian, population, or evolutionary genetics."],
+    ["Water Quality","Name a coral reef organism, water test, or marine ecology term from Water Quality."],
+    ["Chemistry Lab","Name a type of chemical reaction or a classic reaction demonstration."],
+    ["Codebusters","Name a cipher, code type, or cryptanalysis technique from Codebusters."],
+  ],
 };
