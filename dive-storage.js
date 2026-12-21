@@ -1,7 +1,18 @@
 import { createHash, createHmac, randomBytes, timingSafeEqual, scryptSync } from 'node:crypto';
 import { dailyDay } from './daily-clock.js';
 
-const secret = process.env.DIVE_SECRET || randomBytes(32);
+// Signs round receipts. Every server instance must share it, or a dive whose rounds were judged by two
+// instances can't be recorded. Without DIVE_SECRET, shareSecret() keeps one in durable storage instead.
+let secret = process.env.DIVE_SECRET || randomBytes(32);
+let secretShared = Boolean(process.env.DIVE_SECRET);
+export async function shareSecret() {
+  if (secretShared || !durable) return;
+  try {
+    await data('SET', 'signing-secret', randomBytes(32).toString('hex'), 'NX');
+    const stored = await data('GET', 'signing-secret');
+    if (stored) { secret = stored; secretShared = true; }
+  } catch { /* Storage is down: sign with this instance's own key and try again on the next request. */ }
+}
 // The current Daily's day number; it changes at midnight Pacific time (daily-clock.js).
 export const today = () => dailyDay();
 export const hash = value => createHash('sha256').update(value).digest('hex');
@@ -67,9 +78,7 @@ export async function data(command, key, ...args) {
   if (command === 'HGETALL') return Object.entries(memory.get(key) ?? {}).flat().map(String);
   if (command === 'INCR') { const next = Number(memory.get(key) ?? 0) + 1; memory.set(key, String(next)); return next; }
   if (command === 'EXPIRE') return memory.has(key) ? 1 : 0;
-  if (command === 'ZRANGE') return [...(memory.get(key)?.entries() ?? [])].sort((a, b) => a[1] - b[1]).map(([member]) => member);
-  const scores = [...(memory.get(key)?.values() ?? [])];
-  if (command === 'ZCARD') return scores.length;
-  if (command === 'ZCOUNT') return scores.filter(score => score < Number(args[1].slice(1))).length;
+  if (command === 'ZRANGE') return [...(memory.get(key)?.entries() ?? [])].sort((a, b) => a[1] - b[1])
+    .flatMap(([member, score]) => args.includes('WITHSCORES') ? [member, String(score)] : [member]);
   throw new Error('Unsupported storage command');
 }

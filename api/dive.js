@@ -2,10 +2,11 @@ import {matchAnswer} from '../matching.js';
 import { normalize, questionFor } from '../answer-bank.js';
 import { packs } from '../prompts.js';
 import { modeAllowed } from '../features.js';
-import { account, data, durable, equal, hash, passwordHash, salt, sign, today, verify } from '../dive-storage.js';
+import { account, data, durable, equal, hash, passwordHash, salt, shareSecret, sign, today, verify } from '../dive-storage.js';
 import { aiUsage, judgeAnswer, judgmentKey, ruling } from '../judge.js';
 import { isClosedList } from '../catalog-data/closed-lists.js';
 import { DAY_MS } from '../daily-clock.js';
+import { standing } from '../score-curve.js';
 import { readFile } from 'node:fs/promises';
 import { randomBytes, scrypt } from 'node:crypto';
 
@@ -96,6 +97,27 @@ async function validate(body) {
   };
 }
 
+// Everyone's scores for a Daily, as anonymous counts by points ({"275": 3}), for the results curve.
+async function scoreSpread(seed) {
+  const rows = await data('ZRANGE', 'scores:' + seed, 0, -1, 'WITHSCORES') ?? [];
+  const spread = {};
+  for (let i = 1; i < rows.length; i += 2) {
+    const points = Number(rows[i]) / 10;
+    spread[points] = (spread[points] ?? 0) + 1;
+  }
+  return spread;
+}
+// Reopened results ask again each time, so each instance reuses an answer for 15 seconds.
+const spreads = new Map();
+async function recentSpread(seed) {
+  const kept = spreads.get(seed);
+  if (kept?.until > Date.now()) return kept.spread;
+  const spread = await scoreSpread(seed);
+  if (spreads.size > 50) spreads.clear();
+  spreads.set(seed, { spread, until: Date.now() + 15000 });
+  return spread;
+}
+
 async function complete(body, user) {
   if (!Array.isArray(body.receipts) || body.receipts.length !== 7) return null;
   const rounds = body.receipts.map(verify);
@@ -115,8 +137,8 @@ async function complete(body, user) {
   const anonymousId = hash(sign({ type: 'score', seed, id: user || dive }));
   await data('ZADD', key, 'NX', score, anonymousId);
   const recordedScore = Number(await data('ZSCORE', key, anonymousId));
-  const [count, below] = await Promise.all([data('ZCARD', key), data('ZCOUNT', key, '-inf', '(' + recordedScore)]);
-  return { score, percentile: Math.round(100 * below / count), count, global: durable };
+  const spread = await scoreSpread(seed);
+  return { score, ...standing(spread, recordedScore / 10), spread, global: durable };
 }
 
 async function profile(user) {
@@ -134,6 +156,7 @@ export default async function handler(req, res) {
     res.end(JSON.stringify(value));
   };
   try {
+    if (req.headers.cookie?.includes('dive_account=')) await shareSecret();
     const user = account(req);
     if (req.method === 'GET') return reply(200, await profile(user));
     if (req.method !== 'POST') return reply(405, { error: 'Method unavailable' });
@@ -141,7 +164,12 @@ export default async function handler(req, res) {
     let body = req.body;
     if (typeof body === 'string') body = JSON.parse(body);
     if (!body || typeof body !== 'object') return reply(400, { error: 'Invalid request' });
+    if (body.action === 'spread') {
+      if (!Number.isInteger(body.day) || body.day < 0 || body.day > today()) return reply(400, { error: 'Unknown day.' });
+      return reply(200, { spread: await recentSpread(body.day), global: durable });
+    }
     if (body.action === 'validate' || body.action === 'complete') {
+      await shareSecret();
       const result = await (body.action === 'validate' ? validate(body) : complete(body, user));
       return reply(result ? 200 : 400, result ?? { error: 'Invalid dive request' });
     }

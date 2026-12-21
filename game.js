@@ -5,6 +5,7 @@ import {dailyOnly,modeAllowed,judgeUrl} from './features.js';
 import {dailyDay,dailyStart,playDay} from './daily-clock.js';
 import {drawDeepObjects,drawSkyObjects,drawKrill} from './scene-art.js';
 import {drawDrifters,drawBoatTelescope,drawBuoy,drawKelp,drawCrystal,drawMolecules,drawSonar,drawSplash,splashWave,drawBubble,drawUnderLight,drawStreaks,drawVents} from './scene-fx.js';
+import {tally,standing,curveMarkup} from './score-curve.js';
 import {fxOn,setFx,burst,bubbles,floatText,flash,rain,shake,startAmbient,setWaterline} from './fx.js';
 
 // Initialize Vercel Web Analytics
@@ -490,7 +491,25 @@ function wireReset(){
    }catch(error){status.textContent=error.message||'That code doesn’t work.';submit.disabled=false}
  };
 }
-function results(result){
+// Draws the score curve: everyone's scores for that Daily, or, when those can't be had (offline, a server
+// without durable storage, other modes), this device's recent dives. `sent` is this dive's own score on its
+// way to the server, whose reply already counts it.
+async function showCurve(result,sent){
+ const plot=app.querySelector('.scoreCurve'),caption=app.querySelector('#percentile'),points=result.score/10;
+ let crowd=null;
+ if(result.mode==='Daily'&&result.date){
+   crowd=await sent?.catch(()=>null);
+   if(!crowd?.spread)crowd=await api({action:'spread',day:Date.parse(result.date+'T00:00:00Z')/86400000}).catch(()=>result);
+ }
+ if(!plot.isConnected)return;
+ const everyone=crowd?.global&&crowd.spread&&standing(crowd.spread,points).count>0;
+ const spread=everyone?crowd.spread:tally(read('log',[]).map(entry=>entry.score/10));
+ const {count,percentile}=standing(spread,points);
+ plot.innerHTML=curveMarkup(spread,points);
+ plot.setAttribute('aria-label',`Curve of ${everyone?'everyone’s scores for this Daily':'your recent scores on this device'}, from 0 to 700 points. This dive scored ${points}.`);
+ caption.textContent=!everyone?'Your recent dives on this device':count>1?`Deeper than ${percentile}% of today’s ${count.toLocaleString()} divers`:'First diver of the day! The curve fills in as others finish.';
+}
+function results(result,sent){
  const dailyLabel=result.mode==='Daily'&&result.date?'Daily · '+diveDate(Date.parse(result.date+'T00:00:00Z')/86400000):result.mode;
  state='results'; score=result.score; document.body.classList.remove('surface');
  const points=result.score/10;
@@ -499,17 +518,11 @@ function results(result){
    const pts=entry.points/10;
    return `<div class="logCast" title="${escapeText(entry.event)} · ${pts} points" style="--drop:${pts}%;--ink:${tierColors[pts]||tierColors[0]};--n:${i}"><i></i><small>${i+1}</small><span class="srOnly">Prompt ${i+1}: ${pts} points</span></div>`;
  }).join('');
- const savedScores=read('log',[]).map(entry=>entry.score/10);
- const bins=Array.from({length:14},()=>0);
- for(const n of savedScores)if(Number.isFinite(n)&&n>=0&&n<=700)bins[Math.min(13,Math.floor(n/50))]++;
- const peak=Math.max(1,...bins);
  app.innerHTML=`<section class="diveResults report"><div class="reportHead"><b>SCIOKRILLION</b><span>${escapeText(dailyLabel)} · DIVE COMPLETE</span></div>
    <div class="scoreLine"><h1>${points} <small>−${result.score.toLocaleString()} m</small></h1><div class="medal" data-medal="${medalFor(points)[0]}" role="img" aria-label="${medalFor(points)[1]}"><i aria-hidden="true"></i><span>${medalFor(points)[1].toUpperCase()}</span></div></div>
    <p>${result.answers.filter(a=>a.points).length} of 7 scored${result.streak?' · '+result.streak+'-day streak':''}</p>
-   <div class="localScores" role="img" aria-label="Your last ${savedScores.length} scores on this device. This dive scored ${points} out of 700.">
-     ${bins.map((count,i)=>`<i style="height:${count/peak*85}%;--n:${i}"></i>`).join('')}
-     <b style="left:${points/7}%"></b></div><div class="axisLabels"><span>0</span>YOUR RECENT DIVES<span>700 PTS</span></div>
-   <p id="percentile" role="status">${result.global&&result.count>1?'Deeper than '+result.percentile+'% of today’s divers.':''}</p>
+   <div class="scoreCurve" role="img" aria-label="Score curve loading"><div class="curvePlot"></div><div class="curveAxis"></div></div>
+   <p id="percentile" role="status">Counting today’s divers…</p>
    <h2>DIVE LOG <small>DEEPER = RARER</small></h2><div class="logChart"><div class="chartTicks" aria-hidden="true"><span>0</span><span>25</span><span>50</span><span>75</span><span>100</span></div>${marks}</div>
    <h2>THE BEARING</h2><ul class="bearings">${bands.map(([lo,hi,name,line])=>`<li class="${points>=lo&&points<=hi?'earned':''}"><small>${hi===700?'450+':lo+'–'+hi}</small><span>${name}. <i>${line}</i></span><em class="bandMedal" data-medal="${medalFor(lo)[0]}">${medalFor(lo)[1]}</em></li>`).join('')}</ul>
    <div class="row reportActions">${button('COPY RESULT','copy','diveSubmit')}${button('SHARE…','share')}</div>
@@ -519,6 +532,7 @@ function results(result){
    <div class="ascentGauge" aria-hidden="true"></div>`;
  renderCatch(result.answers);
  wireReset();
+ showCurve(result,sent);
  // The sub climbs back up behind the report and breaks the surface near the boat (see draw()).
  startAscent(result.score);
  if(fxOn()){
@@ -597,7 +611,7 @@ async function showAccount(){
  }else target.textContent='Guest play is available. Accounts are unavailable on this server.';
 }
 async function finish(){
- const completedSeed=seed, completedDive=dive;
+ const completedSeed=seed;
  const result={score,answers,mode,date:new Date((mode==='Daily'?seed:day)*86400000).toISOString().slice(0,10)};
  const saved={...result,answers:answers.map(({answer,bank,...entry})=>document.documentElement.hasAttribute('data-static-game')?entry:{...entry,bank})};
  if(mode==='Daily'){
@@ -609,16 +623,14 @@ async function finish(){
  }
  const logEntry={...saved,answers:saved.answers.map(({bank,...entry})=>entry)};
  save('log',[logEntry,...read('log',[])].slice(0,25));
- results(result);
  // Dev replays never count toward the global stats.
- if(devMode||read('replay-'+completedSeed,false)||!receipts.every(Boolean))return;
+ const sent=devMode||read('replay-'+completedSeed,false)||!receipts.every(Boolean)?null:api({action:'complete',receipts});
+ results(result,sent);
  try{
-   const stats=await api({action:'complete',receipts});
-   if(result.mode==='Daily'){
+   const stats=await sent;
+   if(stats&&result.mode==='Daily'){
      Object.assign(saved,stats);
      save('daily-'+completedSeed,saved);
-     const status=app.querySelector('#percentile');
-     if(dive===completedDive&&status&&stats.global&&stats.count>1)status.textContent='Deeper than '+stats.percentile+'% of today’s divers.';
    }
  }catch{}
 }
