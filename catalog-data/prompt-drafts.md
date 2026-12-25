@@ -11,7 +11,7 @@ To use one:
 
 Size estimates are rough. Prompts estimated under 60 answers need widening, or merging with a sibling idea, before they can join the Daily rotation.
 
-Live prompts these drafts avoid: see the `specialist-prompts*.js` files (through `specialist-prompts-15.js`).
+Live prompts these drafts avoid: see the `specialist-prompts*.js` files (through `specialist-prompts-16.js`).
 
 ## Anatomy & Physiology
 

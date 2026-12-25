@@ -445,4 +445,104 @@ export const featuredDailies = {
     ["Designer Genes","Name a protein, structure, or chemical tag that packages DNA or marks chromatin."],
     ["Mission Possible","Name an everyday object a Rube Goldberg builder could use to pass motion from one step to the next."],
   ],
+  // 2027-01-09 (planned by scripts/plan-dailies.mjs)
+  20827: [
+    ["Boomilever","Name a kind of beam, support, or load an engineer would draw in a beam diagram."],
+    ["Water Quality","Name a fish, shellfish, or other animal that lives on a coral reef."],
+    ["Engineering CAD","Name a property, measurement, or analysis CAD software can report about a part or assembly."],
+    ["Protein Modeling","Name a protein secondary structure, motif, domain, or fold."],
+    ["Codebusters","Name an alphabet, writing system, or code that turns letters or words into dots, flags, symbols, or numbers."],
+    ["Chemistry Lab","Name an ionic compound a chemistry student should be able to name and write a formula for."],
+    ["Astronomy","Name a spectral class, spectral line, or law used to read the spectrum of a star."],
+  ],
+  // 2027-01-10 (planned by scripts/plan-dailies.mjs)
+  20828: [
+    ["Disease Detectives","Name a type of bias or error that can distort an epidemiologic study."],
+    ["Forensics","Name a part of a hair, a kind of hair, or something an examiner notes when comparing hairs."],
+    ["Ping Pong Parachute","Name a spacecraft, vehicle, animal, or seed that slows down with a parachute or glides on the air."],
+    ["Anatomy & Physiology","Name a disease in which the immune system attacks the body, overreacts, or fails to do its job."],
+    ["Hovercraft","Name a physics equation, unit, or quantity used to plan or score a hovercraft run."],
+    ["Experimental Design","Name a term for how scientists reason, argue from evidence, or draw a conclusion."],
+    ["Dynamic Planet","Name an equation, number, or type of flow used to describe water moving through a channel or an aquifer."],
+  ],
+  // 2027-01-11 (planned by scripts/plan-dailies.mjs)
+  20829: [
+    ["Electric Vehicle","Name a type of brake, clutch, or trick for bringing a rolling vehicle to a stop."],
+    ["Circuit Lab","Name an electrical unit, or a quantity that is measured in one."],
+    ["Botany","Name a fossil plant, extinct plant group, or landmark in plant evolution."],
+    ["Thermodynamics","Name a thermodynamic process, a gas law, or a property of a real or ideal gas."],
+    ["Remote Sensing","Name a term for the resolution, orbit, or processing of a satellite image."],
+    ["Wright Stuff","Name a term for the rubber motor that powers a model plane, how it is wound, or what can go wrong with it."],
+    ["Designer Genes","Name a term from Mendelian, population, or evolutionary genetics."],
+  ],
+  // 2027-01-12 (planned by scripts/plan-dailies.mjs)
+  20830: [
+    ["Boomilever","Name a test, method, or calculation used to find out how strong a stick, joint, or truss is."],
+    ["Astronomy","Name a stage in the life of a star, or a line, region, or track on the H-R diagram."],
+    ["Chemistry Lab","Name an element or compound that is a gas at room temperature (25 °C) and 1 atm."],
+    ["Rocks & Minerals","Name an oxide, a sulfide, or a mineral that is a pure element."],
+    ["Engineering CAD","Name a drafting tool, or a person, program, or company from the history of engineering drawing."],
+    ["Protein Modeling","Name a protein famous for how its shape fits its job."],
+    ["Experimental Design","Name a part of an experiment or report scored on the Experimental Design checklist."],
+  ],
+  // 2027-01-13 (planned by scripts/plan-dailies.mjs)
+  20831: [
+    ["Disease Detectives","Name a rate, ratio, or statistic an epidemiologist would calculate."],
+    ["Forensics","Name a pollen, seed, or soil clue that could tie a suspect to a crime scene."],
+    ["Mission Possible","Name a switch, sensor, or electromechanical part that could trigger the next step in a Mission Possible device."],
+    ["Anatomy & Physiology","Name an antibody class, a part of an antibody, or a job antibodies do."],
+    ["Hovercraft","Name a fluid-flow or pressure idea behind how a hovercraft’s fans and air cushion work."],
+    ["Dynamic Planet","Name a layer, zone, current, or process found inside a lake."],
+    ["Ping Pong Parachute","Name a knot, fold, cut, seam, or attachment method that could go into making a parachute."],
+  ],
+  // 2027-01-14 (planned by scripts/plan-dailies.mjs)
+  20832: [
+    ["Electric Vehicle","Name a part, measurement, or trick that keeps an Electric Vehicle rolling straight and gripping the floor."],
+    ["Circuit Lab","Name a type of diode, transistor, or other semiconductor device."],
+    ["Botany","Name a type of plant stem, root, or bud, or a tissue layer found inside one."],
+    ["Remote Sensing","Name a satellite, instrument, or concept from the Remote Sensing rules."],
+    ["Thermodynamics","Name a kind of thermometer or temperature sensor."],
+    ["Wright Stuff","Name a part, measurement, or flaw of a rubber-powered plane’s propeller."],
+    ["Designer Genes","Name a method or tool scientists use to sequence, copy, or edit DNA."],
+  ],
+  // 2027-01-15 (planned by scripts/plan-dailies.mjs)
+  20833: [
+    ["Astronomy","Name something you could see or measure when galaxies collide, merge, or burst with new stars."],
+    ["Anatomy & Physiology","Name a structure of the respiratory tract or lungs."],
+    ["Chemistry Lab","Name a scientist known for work on gases, reaction rates, or the laws of chemistry."],
+    ["Rocks & Minerals","Name a tool, test, or clue a geologist uses to tell one mineral or rock from another."],
+    ["Protein Modeling","Name an influenza subtype, lineage, named strain, or flu pandemic."],
+    ["Experimental Design","Name a part of a good graph or data table, or a mistake that spoils one."],
+    ["Mission Possible","Name a device, material, or living thing that changes energy from one form to another."],
+  ],
+  // 2027-01-16 (planned by scripts/plan-dailies.mjs)
+  20834: [
+    ["Disease Detectives","Name a chart, question, test, or tool a disease detective uses to investigate an outbreak."],
+    ["Remote Sensing","Name a climate pattern, wind belt, or ocean current that shapes weather around the world."],
+    ["Forensics","Name a term from chromatography or mass spectrometry."],
+    ["Water Quality","Name an organism, toxin, or illness from harmful algal blooms."],
+    ["Botany","Name a structure, force, or process that moves water, sugar, or gases through a plant."],
+    ["Engineering CAD","Name a sketch constraint or assembly mate in a CAD program."],
+    ["Hovercraft","Name a type of fan, propeller, blower, or pump that moves air, or a part of one."],
+  ],
+  // 2027-01-17 (planned by scripts/plan-dailies.mjs)
+  20835: [
+    ["Ping Pong Parachute","Name a kind of parachute or recovery system, or a part of one."],
+    ["Astronomy","Name a galaxy, by its nickname or catalog number."],
+    ["Designer Genes","Name a jumping gene, a retrovirus, or an enzyme or sequence that helps DNA move around a genome."],
+    ["Thermodynamics","Name a material known for blocking heat or for carrying it well."],
+    ["Anatomy & Physiology","Name a barrier, cell, or chemical your body uses to fight germs before antibodies get involved."],
+    ["Mission Possible","Name a device, material, or natural event that could be used to measure out or delay time."],
+    ["Dynamic Planet","Name a freshwater landform, process, or feature from the study of rivers, lakes, and groundwater."],
+  ],
+  // 2027-01-18 (planned by scripts/plan-dailies.mjs)
+  20836: [
+    ["Remote Sensing","Name an effect of climate change that satellites can measure or watch for."],
+    ["Forensics","Name a type of plastic, or a test or property that helps tell plastics apart."],
+    ["Botany","Name a fruit type or a way plants spread their seeds."],
+    ["Boomilever","Name a way a wooden structure fails under load, or a defect that weakens wood."],
+    ["Thermodynamics","Name a term from the physics of glowing objects, or something that glows because it is hot."],
+    ["Rocks & Minerals","Name a mineral mined as an ore of a metal."],
+    ["Protein Modeling","Name a scientist known for work on proteins, their shapes, or the influenza virus."],
+  ],
 };
