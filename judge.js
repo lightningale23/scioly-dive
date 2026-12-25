@@ -39,9 +39,11 @@ const instructions = 'You judge answers in a Science Olympiad trivia game. The u
 const message = (prompt, answer) => JSON.stringify({prompt, scope: judgeScope(prompt), answer});
 
 // The Gemini models to try, in order. On the free tier each model has its own quota (Flash-Lite: 15 requests
-// a minute, 500 a day), so when one is used up the next takes over. GEMINI_MODEL replaces the first;
+// a minute, 500 a day), so when one is used up the next takes over. Only Flash-Lite models are used, so every
+// player's answer is judged by the same family. The first is an alias for Google's newest Flash-Lite, so the
+// backups are the older ones: naming the newest again would only share its used-up quota. GEMINI_MODEL replaces the first;
 // GEMINI_FALLBACK_MODELS (comma-separated, may be empty) replaces the rest.
-const FALLBACK_MODELS = 'gemini-3.1-flash-lite,gemini-2.5-flash-lite,gemini-flash-latest,gemma-4-31b-it';
+const FALLBACK_MODELS = 'gemini-3.1-flash-lite,gemini-2.5-flash-lite';
 export const geminiModels = () => [...new Set([process.env.GEMINI_MODEL || 'gemini-flash-lite-latest',
   ...(process.env.GEMINI_FALLBACK_MODELS ?? FALLBACK_MODELS).split(',')].map(model => model.trim()).filter(Boolean))];
 const geminiModel = () => geminiModels()[0];

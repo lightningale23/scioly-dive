@@ -100,6 +100,20 @@ test('the AI judge gets the rules scope of a scoped prompt, letter variants incl
   }
 });
 
+test('by default only Flash-Lite models judge answers', async () => {
+  const saved = {model: process.env.GEMINI_MODEL, fallback: process.env.GEMINI_FALLBACK_MODELS};
+  delete process.env.GEMINI_MODEL;
+  delete process.env.GEMINI_FALLBACK_MODELS;
+  try {
+    const {geminiModels} = await import('../judge.js');
+    assert.ok(geminiModels().length > 1);
+    for (const model of geminiModels()) assert.match(model, /flash-lite/);
+  } finally {
+    if (saved.model !== undefined) process.env.GEMINI_MODEL = saved.model;
+    if (saved.fallback !== undefined) process.env.GEMINI_FALLBACK_MODELS = saved.fallback;
+  }
+});
+
 test('a rate-limited model rests and the next model judges instead', async () => {
   process.env.GEMINI_API_KEY = 'test-key';
   process.env.GEMINI_MODEL = 'test-lite';
