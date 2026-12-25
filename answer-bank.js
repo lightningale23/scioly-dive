@@ -9,6 +9,8 @@ import { familiarity } from './catalog-data/familiarity.js';
 import { factFor as factLookup } from './catalog-data/krillion-facts.js';
 import { obviousAnswers } from './catalog-data/obvious-answers.js';
 import { krillionLocks } from './catalog-data/krillion-locks.js';
+import { krillionHolds } from './catalog-data/krillion-holds.js';
+import { dailyDay } from './daily-clock.js';
 export { normalize };
 
 // Corpus familiarity (wordfreq Zipf scale, see scripts/familiarity.mjs). Like Krillion, the tier is
@@ -71,6 +73,11 @@ function familiarityTiers(bank,obvious,base=''){
   return tiers;
 }
 
+// The Krillion a prompt is locked to: the live Daily's held pick while it runs (krillion-holds.js), else its lock.
+export function lockedKrillion(prompt,day=dailyDay()){
+  const picks=[krillionHolds[day],krillionLocks].find(list=>list&&Object.hasOwn(list,prompt));
+  return picks?.[prompt];
+}
 function chooseFeatured(bank,prompt,obvious){
   // The One in a Krillion is a genuine deep cut: never an answer on the prompt's Plankton, Schooler or
   // Rare lists, and never one the corpus rates Rare while a Deep Cut exists. Among Deep Cuts, one with
@@ -85,7 +92,7 @@ function chooseFeatured(bank,prompt,obvious){
   const candidates=pool.filter(entry=>zipf(entry.canonical)===lowest);
   // Once a prompt has been played, its Krillion is locked (catalog-data/krillion-locks.js), so
   // growing the answer list never changes the answer at the bottom of a live or past Daily.
-  const locked=Object.hasOwn(krillionLocks,prompt)?bank.find(entry=>entry.canonical===krillionLocks[prompt]):undefined;
+  const pick=lockedKrillion(prompt), locked=pick&&bank.find(entry=>entry.canonical===pick);
   const winner=locked??candidates[hash%candidates.length];
   const fact=locked?factLookup([winner.canonical,...winner.aliases],prompt):factFor(winner);
   return bank.map(entry=>entry===winner?{...entry,points:100,...(fact&&{fact})}:entry);

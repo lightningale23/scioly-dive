@@ -11,7 +11,7 @@ To use one:
 
 Size estimates are rough. Prompts estimated under 60 answers need widening, or merging with a sibling idea, before they can join the Daily rotation.
 
-Live prompts these drafts avoid: see the `specialist-prompts*.js` files (through `specialist-prompts-13.js`).
+Live prompts these drafts avoid: see the `specialist-prompts*.js` files (through `specialist-prompts-15.js`).
 
 ## Anatomy & Physiology
 
@@ -26,7 +26,6 @@ Live prompts these drafts avoid: see the `specialist-prompts*.js` files (through
 | Draft prompt | Rules section | Est. answers | Notes |
 | --- | --- | --- | --- |
 | Name a spectral feature, spectral class, or luminosity class of a star. | 3.a | 60 | OBAFGKM(LTY), Morgan–Keenan I–V, Balmer series, H-alpha, Ca II H and K, Fraunhofer lines, absorption and emission lines. |
-| Name an equation, law, or quantity used to find a cosmic distance. | 3.b | 45 | Overlaps the stars prompt; widen with orbital mechanics terms (Kepler's laws, semi-major axis, period, radial velocity). |
 
 ## Boomilever
 
@@ -113,7 +112,6 @@ Live prompts these drafts avoid: see the `specialist-prompts*.js` files (through
 
 | Draft prompt | Rules section | Est. answers | Notes |
 | --- | --- | --- | --- |
-| Name a Jmol/JUDE display style or visualization term. | Part II d | 30 | Cartoon, backbone, wireframe, spacefill, sticks, ball and stick, surface, alpha carbon trace. Small; merge with sidechain chemistry terms. |
 
 ## Remote Sensing
 
@@ -133,7 +131,6 @@ Live prompts these drafts avoid: see the `specialist-prompts*.js` files (through
 | Draft prompt | Rules section | Est. answers | Notes |
 | --- | --- | --- | --- |
 | Name a heat engine, thermodynamic cycle, or efficiency term. | 5.c.iv | 40 | Carnot, Otto, Diesel, Rankine, Brayton, Stirling, refrigerator, heat pump, COP. Merge with phase-diagram terms (5.c.ii). |
-| Name a temperature scale, heat unit, or kind of thermometer. | 5.c.i | 40 | Celsius, Kelvin, Rankine, Réaumur, calorie, BTU, joule, thermocouple, thermistor, RTD, infrared thermometer, bimetallic strip. |
 
 ## Water Quality
 

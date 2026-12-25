@@ -3,11 +3,13 @@
 A short outline, in our own words, of what each official event's 2027 Division C rules cover, with section
 numbers to cite in answer-list comments. It is a study index for writing prompts, not the rules themselves:
 the manual is copyrighted, so don't paste its text here. When a detail matters (an exact list, a limit,
-a ban), check the manual. Owners can upload the PDF to a session; this outline was made from it on
-2026-12-03.
+a ban), check the manual:
+https://www.soinc.org/sites/default/files/uploaded_files/Science_Olympiad_Div_C_Rules_2027_for_Web_Secured.pdf
+(this outline was made from it on 2026-12-03).
 
-Answer lists may reach a little past these topics, since real tests often do, but prompts come from them
-and nothing the rules ban belongs in a list (see CLAUDE.md, Prompt style).
+Prompts may use the topics marked "excluded" or "limited to" below: the owner said on 2026-12-25 to ignore
+the manual’s topic exclusions. Banned building materials and parts still stay out of answer lists (see
+CLAUDE.md, Prompt style).
 
 ## Life & Health
 
