@@ -184,8 +184,17 @@ const tierLines={10:'The whole ocean thought of this one.',15:'A sideways answer
 // Event types from the rules manual's Event Type Descriptions, shown as badges like the rules' symbols.
 const eventTypes={'Anatomy & Physiology':'Core Knowledge',Astronomy:'Core Knowledge',Boomilever:'Build',Botany:'Core Knowledge','Chemistry Lab':'Lab','Circuit Lab':'Lab',Codebusters:'Core Knowledge','Designer Genes':'Core Knowledge','Disease Detectives':'Core Knowledge','Dynamic Planet':'Core Knowledge','Electric Vehicle':'Build','Engineering CAD':'Lab','Experimental Design':'Lab',Forensics:'Lab',Hovercraft:'Build','Mission Possible':'Build','Ping Pong Parachute':'Build','Protein Modeling':'Hybrid','Remote Sensing':'Core Knowledge','Rocks & Minerals':'Core Knowledge',Thermodynamics:'Hybrid','Water Quality':'Hybrid','Wright Stuff':'Build'};
 const typeBadge=(event,short)=>{const type=eventTypes[event];if(!type)return '';const key=type.split(' ')[0].toLowerCase();return '<span class="typeBadge" data-type="'+key+'" title="'+type+' event">'+(short?key:type)+'</span>'};
-// Tournament-style award for a finished dive, matched to the score bands on the results key.
-const medalFor=points=>points>=450?['gold','Gold medal','🥇']:points>=351?['silver','Silver medal','🥈']:points>=251?['bronze','Bronze medal','🥉']:points>=151?['ribbon','Honorable mention','🎗️']:['ribbon','Participation ribbon','🎗️'];
+// THE BEARING on the results screen: the lowest score of each band, its name and line, and the
+// tournament-style award that goes with it. Set from real scores: about half of dives reach Rare.
+const bearings=[
+ [0,'Plankton','Still in the sunlit shallows.',['ribbon','Participation ribbon','🎗️']],
+ [100,'Schooler','Cruising with the school.',['ribbon','Honorable mention','🎗️']],
+ [175,'Rare','Into the twilight zone.',['bronze','Bronze medal','🥉']],
+ [250,'Deep Cut','Down in the midnight zone.',['silver','Silver medal','🥈']],
+ [350,'One in a Krillion','Scraping the abyssal floor.',['gold','Gold medal','🥇']],
+];
+const bearingFor=points=>bearings.filter(([lowest])=>points>=lowest).pop();
+const medalFor=points=>bearingFor(points)[3];
 // One emoji per event for the confetti when a round's answer lands and on the results medal.
 const eventEmoji={'Anatomy & Physiology':'🫀',Astronomy:'🔭',Boomilever:'🏗️',Botany:'🌿','Chemistry Lab':'🧪','Circuit Lab':'💡',Codebusters:'🔐','Designer Genes':'🧬','Disease Detectives':'🦠','Dynamic Planet':'🌋','Electric Vehicle':'🔋','Engineering CAD':'📐','Experimental Design':'📊',Forensics:'🔍',Hovercraft:'💨','Mission Possible':'⚙️','Ping Pong Parachute':'🪂','Protein Modeling':'⛓️','Remote Sensing':'🛰️','Rocks & Minerals':'💎',Thermodynamics:'🌡️','Water Quality':'💧','Wright Stuff':'✈️'};
 const tierColors={0:'#9aaac1',10:'#a8c3df',15:'#ffca77',30:'#57e3ee',60:'#ff709f',85:'#c1a2ff',100:'#ffe588'};
@@ -513,7 +522,6 @@ function results(result,sent){
  const dailyLabel=result.mode==='Daily'&&result.date?'Daily · '+diveDate(Date.parse(result.date+'T00:00:00Z')/86400000):result.mode;
  state='results'; score=result.score; document.body.classList.remove('surface');
  const points=result.score/10;
- const bands=[[0,150,'Plankton','Still in the sunlit shallows.'],[151,250,'Schooler','Cruising with the school.'],[251,350,'Rare','Into the twilight zone.'],[351,449,'Deep Cut','Down in the midnight zone.'],[450,700,'One in a Krillion','Scraping the abyssal floor.']];
  const marks=result.answers.map((entry,i)=>{
    const pts=entry.points/10;
    return `<div class="logCast" title="${escapeText(entry.event)} · ${pts} points" style="--drop:${pts}%;--ink:${tierColors[pts]||tierColors[0]};--n:${i}"><i></i><small>${i+1}</small><span class="srOnly">Prompt ${i+1}: ${pts} points</span></div>`;
@@ -524,7 +532,7 @@ function results(result,sent){
    <div class="scoreCurve" role="img" aria-label="Score curve loading"><div class="curvePlot"></div><div class="curveAxis"></div></div>
    <p id="percentile" role="status">Counting today’s divers…</p>
    <h2>DIVE LOG <small>DEEPER = RARER</small></h2><div class="logChart"><div class="chartTicks" aria-hidden="true"><span>0</span><span>25</span><span>50</span><span>75</span><span>100</span></div>${marks}</div>
-   <h2>THE BEARING</h2><ul class="bearings">${bands.map(([lo,hi,name,line])=>`<li class="${points>=lo&&points<=hi?'earned':''}"><small>${hi===700?'450+':lo+'–'+hi}</small><span>${name}. <i>${line}</i></span><em class="bandMedal" data-medal="${medalFor(lo)[0]}">${medalFor(lo)[1]}</em></li>`).join('')}</ul>
+   <h2>THE BEARING</h2><ul class="bearings">${bearings.map(([lowest,name,line,[metal,award]],i)=>`<li class="${bearingFor(points)===bearings[i]?'earned':''}"><small>${bearings[i+1]?lowest+'–'+(bearings[i+1][0]-1):lowest+'+'}</small><span>${name}. <i>${line}</i></span><em class="bandMedal" data-medal="${metal}">${award}</em></li>`).join('')}</ul>
    <div class="row reportActions">${button('COPY RESULT','copy','diveSubmit')}${button('SHARE…','share')}</div>
    <p id="shareStatus" role="status"></p>${result.mode==='Daily'?countdown():''}
    <section class="catchBook"><h2>THE CATCH <small>Tap a prompt for every answer</small></h2><div id="catches"></div></section>
