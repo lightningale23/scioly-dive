@@ -5,8 +5,10 @@
 // accepted (action dev-tools), and game.js runs it, so it imports nothing and gets all it needs in hooks.
 const esc=value=>String(value).replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
 
+const FIRST_DAY=20784; // The first Daily (Nov 27, 2026).
+
 export function mountDevTools(hooks){
-  const {day,dev,loadBank,tierNames,tierColors,selection,events,dailyStart,playDay,judgeUrl,guestApi,build}=hooks;
+  const {day,dev,loadBank,tierNames,tierColors,selection,events,dailyStart,playDay,judgeUrl,curveMarkup,bearings,guestApi,build}=hooks;
   const dateOf=d=>new Date(playDay(d)*86400000).toISOString().slice(0,10);
   const lineup=d=>Array.from({length:7},(_,i)=>{
     const [eventIndex,index]=selection(events,d,i,undefined,'Daily');
@@ -14,7 +16,7 @@ export function mountDevTools(hooks){
     const row=rows[index];
     return typeof row==='string'?{event,prompt:row}:{event,...row};
   });
-  let chosen=day,open=false,timer;
+  let chosen=day,scoresDay=day,open=false,timer;
   document.title='ScioKrillion · dev';
   const tab=document.createElement('button');
   tab.className='devTab';tab.type='button';tab.textContent='DEV';tab.setAttribute('aria-expanded','false');
@@ -65,6 +67,9 @@ export function mountDevTools(hooks){
         <output data-dev="verdict"></output>
       </section>
       <section><h3>Reset code</h3><div data-dev-reset>Loading…</div></section>
+      <section><h3>Daily scores</h3>
+        <div class="devRow"><button type="button" data-dev="scores-prev" aria-label="Day before">◀</button><input type="date" data-dev="scores-date" aria-label="Date to show scores for" min="${dateOf(FIRST_DAY)}" max="${dateOf(day)}"><button type="button" data-dev="scores-next" aria-label="Day after">▶</button><button type="button" data-dev="scores-today">TODAY</button></div>
+        <div data-dev-scores aria-live="polite">Loading…</div></section>
       <section><h3>Removed scores</h3><div data-dev-removed>Loading…</div></section>
       <section><h3>AI judge usage</h3><div data-dev-ai>Loading…</div><div class="devRow"><button type="button" data-dev="ai">REFRESH</button></div></section>
       <section><h3>Server</h3><div class="devRow"><button type="button" data-dev="ping">PING /api/dive</button></div><output data-dev="ping"></output></section>
@@ -84,6 +89,7 @@ export function mountDevTools(hooks){
     }).catch(()=>{details.children[i].querySelector('em').textContent='Answer list unavailable'}));
     loadAi();
     loadResetCode();
+    loadScores();
     loadRemoved();
     clearInterval(timer);
     timer=setInterval(()=>{
@@ -107,6 +113,46 @@ export function mountDevTools(hooks){
       <div class="devRow"><button type="button" data-dev="copy-code">COPY TODAY’S CODE</button></div>
       <p>Players type it in the small box at the bottom of today’s results. It removes their finished game for today, from their browser and from the score curve, and starts the Daily again; the replay counts instead.${r.durable?'':' Storage isn’t durable here, so codes change when the server restarts.'}</p>`;
     box.querySelector('[data-dev=copy-code]').onclick=async e=>{try{await navigator.clipboard.writeText(r.today);e.target.textContent='COPIED'}catch{e.target.textContent=r.today}};
+  }
+
+  // Every score that counts for one Daily, best first: the same anonymous counts that draw the results
+  // curve (api/dive.js spread, up to 15 seconds old). The server knows no names, only scores.
+  async function loadScores(){
+    const box=panel.querySelector('[data-dev-scores]');
+    if(!box)return;
+    const wanted=scoresDay,find=name=>panel.querySelector(`[data-dev=scores-${name}]`);
+    find('date').value=dateOf(wanted);
+    find('prev').disabled=wanted<=FIRST_DAY;
+    find('next').disabled=wanted>=day;
+    box.textContent='Loading…';
+    let r;
+    try{r=await hooks.scores(wanted)}catch(error){if(box.isConnected&&wanted===scoresDay)box.textContent='Could not load the scores: '+error.message;return}
+    if(!box.isConnected||wanted!==scoresDay)return;
+    const rows=Object.entries(r.spread).map(([points,n])=>[Number(points),n]).sort((a,b)=>b[0]-a[0]);
+    const all=rows.flatMap(([points,n])=>Array(n).fill(points)),count=all.length;
+    const label=`Day ${wanted} · played ${dateOf(wanted)}${wanted===day?' (today, so far)':''}`;
+    const note=r.global?'':'<p>Storage isn’t durable here, so scores are lost when the server restarts.</p>';
+    if(!count){box.innerHTML=`<p>${label}</p><p>No scores for this day.</p>${note}`;return}
+    const average=Math.round(all.reduce((sum,points)=>sum+points,0)/count);
+    const median=Math.round((all[Math.floor((count-1)/2)]+all[Math.ceil((count-1)/2)])/2);
+    const medals=bearings.map(([lowest,,,[,award]],i)=>{
+      const next=bearings[i+1]?.[0]??Infinity;
+      return [award,next===Infinity?lowest+'+':lowest+'–'+(next-1),all.filter(points=>points>=lowest&&points<next).length];
+    }).reverse();
+    const most=Math.max(...rows.map(row=>row[1]));
+    box.innerHTML=`<p>${label}</p>
+      <dl class="devStats">
+        <dt>Players</dt><dd>${count}</dd>
+        <dt>Average</dt><dd>${average} pts · median ${median}</dd>
+        <dt>Range</dt><dd>${all[count-1]} to ${all[0]} pts</dd>
+      </dl>
+      <h4>Distribution</h4>
+      <div role="img" aria-label="Curve of the day’s scores, from 0 to 700 points">${curveMarkup(r.spread)}</div>
+      <table class="devScores"><thead><tr><th scope="col">Medal</th><th scope="col" colspan="2">Players</th></tr></thead>
+        <tbody>${medals.map(([name,range,n])=>`<tr><td>${esc(name)} <small>${range}</small></td><td>${n} (${Math.round(n/count*100)}%)</td><td><i style="width:${n/count*100}%"></i></td></tr>`).join('')}</tbody></table>
+      <h4>Every score</h4>
+      <div class="devScroll" tabindex="0" role="group" aria-label="Every score"><table class="devScores"><thead><tr><th scope="col">Points</th><th scope="col" colspan="2">Players</th></tr></thead>
+        <tbody>${rows.map(([points,n])=>`<tr><td>${points}</td><td>${n}</td><td><i style="width:${n/most*100}%"></i></td></tr>`).join('')}</tbody></table></div>${note}`;
   }
 
   // Abnormal scores kept off the curves (abnormal-scores.js), newest Daily first.
@@ -151,6 +197,10 @@ export function mountDevTools(hooks){
     if(action==='close'){tab.click();return}
     if(action==='lock'){if(confirm('Sign this browser out of the dev tools? The password will be needed again.'))hooks.lock();return}
     if(action==='prev'||action==='next'||action==='today'){chosen=action==='today'?day:chosen+(action==='next'?1:-1);render();return}
+    if(action.startsWith('scores-')){
+      scoresDay=action==='scores-today'?day:Math.min(day,Math.max(FIRST_DAY,scoresDay+(action==='scores-next'?1:-1)));
+      loadScores();return;
+    }
     if(action==='play'){tab.click();hooks.play(chosen);return}
     if(action==='random'){tab.click();hooks.play(Math.floor(Math.random()*90000)+1000);return}
     if(action==='result'){if(hooks.showResult(chosen))tab.click();else e.target.textContent='NO DEV RESULT FOR THIS DAY';return}
@@ -181,6 +231,10 @@ export function mountDevTools(hooks){
   panel.addEventListener('change',e=>{
     const what=e.target.dataset.dev;
     if(what==='day'){const value=Number(e.target.value);if(Number.isInteger(value)&&value>0&&value<100000){chosen=value;render()}}
+    if(what==='scores-date'){
+      for(let d=day;d>=FIRST_DAY;d--)if(dateOf(d)===e.target.value){scoresDay=d;break}
+      loadScores();
+    }
     if(what==='freeze'){const v=hooks.view();dev.frozen=e.target.checked?(v.state==='play'?Math.max(0,v.deadline-Date.now()):25000):null}
     if(what==='skip'){dev.skipCountdown=e.target.checked;try{localStorage.setItem('scioly-dev-options',JSON.stringify({skipCountdown:dev.skipCountdown}))}catch{}}
   });

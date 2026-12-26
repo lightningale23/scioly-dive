@@ -28,8 +28,9 @@ export function density(spread){
   for(let x=0;x<=MAX_POINTS;x+=STEP)peak=Math.max(peak,at(x));
   return x=>at(x)/peak;
 }
-// The chart's HTML. The SVG stretches to fit, so the marker and labels are HTML on top of it.
+// The chart's HTML; without `points` it marks no player (the /dev page). The SVG stretches to fit, so the marker and labels are HTML on top of it.
 export function curveMarkup(spread,points){
+  const marked=points!=null,split=marked?points:MAX_POINTS;
   const height=density(spread),y=x=>(100-height(x)*94).toFixed(2);
   const line=(from,to)=>{
     const spots=[];
@@ -41,7 +42,7 @@ export function curveMarkup(spread,points){
   const ticks=Array.from({length:8},(_,i)=>i*100);
   return `<div class="curvePlot" aria-hidden="true"><svg viewBox="0 0 ${MAX_POINTS} 100" preserveAspectRatio="none">
       <defs><linearGradient id="curveFill" x1="0" y1="0" x2="0" y2="100" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#4de3ff" stop-opacity=".62"/><stop offset="1" stop-color="#4de3ff" stop-opacity=".06"/></linearGradient></defs>
-      <path class="curveBelow" d="${area(0,points)}"/><path class="curveAbove" d="${area(points,MAX_POINTS)}"/><path class="curveLine" d="M${line(0,MAX_POINTS)}"/></svg>
-      <b class="curveYou" style="left:${place(points)};height:${(height(points)*94).toFixed(2)}%"></b></div>
-    <div class="curveAxis" aria-hidden="true">${ticks.map(tick=>`<i style="left:${place(tick)}"></i>`+(Math.abs(tick-points)<50?'':`<span style="left:${place(tick)}">${tick}</span>`)).join('')}<strong style="left:${place(points)}">YOU</strong></div>`;
+      <path class="curveBelow" d="${area(0,split)}"/><path class="curveAbove" d="${area(split,MAX_POINTS)}"/><path class="curveLine" d="M${line(0,MAX_POINTS)}"/></svg>
+      ${marked?`<b class="curveYou" style="left:${place(points)};height:${(height(points)*94).toFixed(2)}%"></b>`:''}</div>
+    <div class="curveAxis" aria-hidden="true">${ticks.map(tick=>`<i style="left:${place(tick)}"></i>`+(marked&&Math.abs(tick-points)<50?'':`<span style="left:${place(tick)}">${tick}</span>`)).join('')}${marked?`<strong style="left:${place(points)}">YOU</strong>`:''}</div>`;
 }

@@ -22,6 +22,7 @@ test('the curve peaks where scores gather and marks the player on the line',()=>
     assert.equal(html.match(/class="curveLine"/g).length,1);
     assert(!/NaN|undefined/.test(html));
   }
+  assert(!/NaN|undefined|YOU|curveYou/.test(curveMarkup({275:3})),'without a score, no player is marked');
   assert(!/NaN/.test(curveMarkup({},100)),'no scores yet draws a flat line');
 });
 

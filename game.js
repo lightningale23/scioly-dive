@@ -1045,7 +1045,7 @@ function devGate(message=''){
 if(devMode)unlockDev();
 else start();
 function mountDevTools(mount){mount({
- day,dev,loadBank,tierNames,tierColors,selection,events,dailyStart,playDay,judgeUrl,
+ day,dev,loadBank,tierNames,tierColors,selection,events,dailyStart,playDay,judgeUrl,curveMarkup,bearings,
  guestApi:()=>import('./guest-api.js').then(module=>module.guestApi),
  build:typeof __BUILD__==='string'?__BUILD__:'unbundled',
  lock:()=>devPost({action:'dev-logout'}).finally(()=>location.reload()),
@@ -1055,6 +1055,7 @@ function mountDevTools(mount){mount({
  expire:()=>{if(state==='play'||state==='descending'){dev.frozen=null;deadline=Date.now()}},
  server:()=>api(),
  resetCode:()=>devPost({action:'dev-reset-code'}).then(response=>response.ok?response.json():Promise.reject(new Error('HTTP '+response.status))),
+ scores:day=>devPost({action:'spread',day}).then(response=>response.ok?response.json():Promise.reject(new Error('HTTP '+response.status))),
  removedScores:()=>devPost({action:'dev-removed'}).then(response=>response.ok?response.json():Promise.reject(new Error('HTTP '+response.status))),
  aiUsage:()=>devPost({action:'dev-ai'}).then(response=>response.ok?response.json():Promise.reject(new Error('HTTP '+response.status))),
 })}
