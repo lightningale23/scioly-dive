@@ -41,6 +41,26 @@ test('a finished Daily is counted and its reply carries the spread',async()=>{
   assert.deepEqual([reply.code,reply.score,reply.count,reply.spread],[200,0,1,{0:1}]);
 });
 
+test('a reset code takes the player’s old game out of the curve, and the replay counts',async()=>{
+  const seed=today(),key='scores:'+seed;
+  const before=(await post({action:'spread',day:seed})).spread[0]??0;
+  const play=async()=>{
+    const dive=crypto.randomUUID(),receipts=[];
+    for(let round=0;round<7;round++)receipts.push((await post({action:'validate',seed,round,mode:'Daily',dive,answer:''})).receipt);
+    return {dive,reply:await post({action:'complete',receipts})};
+  };
+  await data('SET','resetcode:day:'+seed,'TESTCD');
+  await data('ZADD',key,'NX',2100,'someone else');
+  const old=await play();
+  assert.equal(old.reply.spread[0],before+1);
+  assert.equal((await post({action:'reset-code',code:'WRONG1',dive:old.dive})).code,401);
+  assert.equal((await data('ZRANGE',key,0,-1)).length,before+2,'a wrong code removes nothing');
+  assert.equal((await post({action:'reset-code',code:'testcd',dive:old.dive})).code,200);
+  const {spread}=await post({action:'spread',day:seed});
+  assert.deepEqual([spread[0]??0,spread[210]],[before,1],'only the old game is gone');
+  assert.equal((await play()).reply.spread[0],before+1,'the replay is counted once');
+});
+
 test('without DIVE_SECRET, instances sharing storage accept each other’s receipts',async()=>{
   const realFetch=globalThis.fetch,store=new Map(),saved={...process.env};
   globalThis.fetch=async(url,{body})=>{

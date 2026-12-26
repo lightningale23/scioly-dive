@@ -68,6 +68,7 @@ export async function data(command, key, ...args) {
     scores.set(args[2], args[1]);
     return 1;
   }
+  if (command === 'ZREM') return args.filter(member => memory.get(key)?.delete(member)).length;
   if (command === 'ZSCORE') return memory.get(key)?.get(args[0]) ?? null;
   if (command === 'INCRBY') { const next = Number(memory.get(key) ?? 0) + Number(args[0]); memory.set(key, String(next)); return next; }
   if (command === 'HINCRBY') {

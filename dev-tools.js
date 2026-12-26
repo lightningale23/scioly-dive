@@ -103,7 +103,7 @@ export function mountDevTools(hooks){
         <dt>Tomorrow</dt><dd>${esc(r.tomorrow)} · works from midnight Pacific</dd>
       </dl>
       <div class="devRow"><button type="button" data-dev="copy-code">COPY TODAY’S CODE</button></div>
-      <p>Players type it in the small box at the bottom of today’s results. It clears their saved result for today and starts the Daily again; replays don’t count toward the global stats.${r.durable?'':' Storage isn’t durable here, so codes change when the server restarts.'}</p>`;
+      <p>Players type it in the small box at the bottom of today’s results. It removes their finished game for today, from their browser and from the score curve, and starts the Daily again; the replay counts instead.${r.durable?'':' Storage isn’t durable here, so codes change when the server restarts.'}</p>`;
     box.querySelector('[data-dev=copy-code]').onclick=async e=>{try{await navigator.clipboard.writeText(r.today);e.target.textContent='COPIED'}catch{e.target.textContent=r.today}};
   }
 

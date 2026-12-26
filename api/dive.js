@@ -118,6 +118,35 @@ async function recentSpread(seed) {
   return spread;
 }
 
+// Each diver's score for a Daily is stored under an anonymous ID made from their account or dive.
+const scoreId = (seed, id) => hash(sign({ type: 'score', seed, id }));
+
+// A reset takes the player's finished game out of the day's scores and out of their synced dives, so
+// the replay counts instead. The dive ID is random and known only to the browser that played it.
+async function removeGame(seed, { dive, score }, user) {
+  await shareSecret();
+  const key = 'scores:' + seed;
+  const ids = [user, typeof dive === 'string' && /^[\da-f-]{36}$/.test(dive) && dive].filter(Boolean).map(id => scoreId(seed, id));
+  let removed = ids.length ? await data('ZREM', key, ...ids) : 0;
+  // Games finished before 2026-12-26's update didn't save their dive ID. On that one Daily, take out one
+  // equal score instead (the curve is anonymous, so equal scores are interchangeable).
+  if (!dive && !removed && seed === LEGACY_RESET_DAY && Number.isInteger(score)) {
+    const rows = await data('ZRANGE', key, 0, -1, 'WITHSCORES') ?? [];
+    const at = rows.findIndex((value, i) => i % 2 === 1 && Number(value) === score);
+    if (at > 0) removed = await data('ZREM', key, rows[at - 1]);
+  }
+  if (user) {
+    const date = new Date(seed * DAY_MS).toISOString().slice(0, 10);
+    const old = (await data('ZRANGE', 'history:' + user, 0, -1) ?? []).filter(entry => {
+      const record = JSON.parse(entry.slice(entry.indexOf(':') + 1));
+      return record.mode === 'Daily' && record.date === date;
+    });
+    if (old.length) await data('ZREM', 'history:' + user, ...old);
+  }
+  spreads.delete(seed);
+}
+const LEGACY_RESET_DAY = 20814;
+
 async function complete(body, user) {
   if (!Array.isArray(body.receipts) || body.receipts.length !== 7) return null;
   const rounds = body.receipts.map(verify);
@@ -134,7 +163,7 @@ async function complete(body, user) {
   }
   if (mode !== 'Daily') return { score };
   const key = 'scores:' + seed;
-  const anonymousId = hash(sign({ type: 'score', seed, id: user || dive }));
+  const anonymousId = scoreId(seed, user || dive);
   await data('ZADD', key, 'NX', score, anonymousId);
   const recordedScore = Number(await data('ZSCORE', key, anonymousId));
   const spread = await scoreSpread(seed);
@@ -200,6 +229,7 @@ export default async function handler(req, res) {
       if (tries > 10) return reply(429, { error: 'Too many tries. Wait 10 minutes.' });
       const day = today();
       if (!equal(hash(resetCodeKey(body.code)), hash(await resetCode(day)))) return reply(401, { error: 'That code doesn’t work.' });
+      await removeGame(day, body, user);
       return reply(200, { ok: true, day });
     }
     if (body.action === 'dev-login') {

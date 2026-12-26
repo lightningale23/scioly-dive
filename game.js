@@ -478,11 +478,12 @@ function renderCatch(rounds){
 }
 
 // A tiny form at the bottom of today's Daily results: a reset code from the owner (checked by the
-// server's reset-code action) clears today's result here and starts the Daily again. Replays never
-// count toward the global stats, so a player can't add a second score to today's percentiles.
+// server's reset-code action) removes today's finished game, here (result and dive log) and on the
+// server (score curve and synced dives), and starts the Daily again. The replay then counts as usual,
+// so each player still has one score in today's curve.
 const resetForm=result=>result.mode==='Daily'&&!devMode&&result.date&&Date.parse(result.date+'T00:00:00Z')/86400000===day
  ?'<form class="resetCode"><input name="code" aria-label="Reset code" placeholder="reset code" maxlength="64" autocomplete="off" autocapitalize="characters" spellcheck="false"><button type="submit" class="small">↺</button><span role="status"></span></form>':'';
-function wireReset(){
+function wireReset(result){
  const form=app.querySelector('.resetCode');
  if(!form)return;
  form.onsubmit=async event=>{
@@ -492,10 +493,13 @@ function wireReset(){
    if(!code)return;
    submit.disabled=true;status.textContent='…';
    try{
-     const reply=await api({action:'reset-code',code});
+     const today=entry=>entry.mode==='Daily'&&entry.date===result.date;
+     // Games saved before 2026-12-26's update have no dive ID; the oldest one is the one that was counted.
+     const counted=result.dive?result:read('log',[]).filter(today).at(-1)??result;
+     const reply=await api({action:'reset-code',code,dive:counted.dive,score:counted.score});
      if(reply.day!==day){status.textContent='A new Daily has started. Reload the page.';submit.disabled=false;return}
      try{localStorage.removeItem(storeKey('daily-'+day));localStorage.removeItem(progressKey(day))}catch{}
-     save('replay-'+day,true);
+     save('log',read('log',[]).filter(entry=>!today(entry)));
      begin(day,'Daily');
    }catch(error){status.textContent=error.message||'That code doesn’t work.';submit.disabled=false}
  };
@@ -539,7 +543,7 @@ function results(result,sent){
    <div class="row reportActions">${dailyOnly?'':chip('/unlimited/classic','KEEP DIVING →')+chip('/archive','ARCHIVE ⟲')}${chip('/','DAILY DIVE')}</div>${resetForm(result)}</section>
    <div class="ascentGauge" aria-hidden="true"></div>`;
  renderCatch(result.answers);
- wireReset();
+ wireReset(result);
  showCurve(result,sent);
  // The sub climbs back up behind the report and breaks the surface near the boat (see draw()).
  startAscent(result.score);
@@ -620,7 +624,7 @@ async function showAccount(){
 }
 async function finish(){
  const completedSeed=seed;
- const result={score,answers,mode,date:new Date((mode==='Daily'?seed:day)*86400000).toISOString().slice(0,10)};
+ const result={score,answers,mode,dive,date:new Date((mode==='Daily'?seed:day)*86400000).toISOString().slice(0,10)};
  const saved={...result,answers:answers.map(({answer,bank,...entry})=>document.documentElement.hasAttribute('data-static-game')?entry:{...entry,bank})};
  if(mode==='Daily'){
    const previous=read('streak',null);
@@ -632,7 +636,7 @@ async function finish(){
  const logEntry={...saved,answers:saved.answers.map(({bank,...entry})=>entry)};
  save('log',[logEntry,...read('log',[])].slice(0,25));
  // Dev replays never count toward the global stats.
- const sent=devMode||read('replay-'+completedSeed,false)||!receipts.every(Boolean)?null:api({action:'complete',receipts});
+ const sent=devMode||!receipts.every(Boolean)?null:api({action:'complete',receipts});
  results(result,sent);
  try{
    const stats=await sent;
