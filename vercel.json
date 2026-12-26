@@ -1,6 +1,9 @@
 {
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
+  "crons": [
+    { "path": "/api/sweep", "schedule": "15 10 * * *" }
+  ],
   "functions": {
     "api/dive.js": {
       "maxDuration": 20,

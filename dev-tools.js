@@ -65,6 +65,7 @@ export function mountDevTools(hooks){
         <output data-dev="verdict"></output>
       </section>
       <section><h3>Reset code</h3><div data-dev-reset>Loading…</div></section>
+      <section><h3>Removed scores</h3><div data-dev-removed>Loading…</div></section>
       <section><h3>AI judge usage</h3><div data-dev-ai>Loading…</div><div class="devRow"><button type="button" data-dev="ai">REFRESH</button></div></section>
       <section><h3>Server</h3><div class="devRow"><button type="button" data-dev="ping">PING /api/dive</button></div><output data-dev="ping"></output></section>
       <section><h3>Saved in this browser</h3>
@@ -83,6 +84,7 @@ export function mountDevTools(hooks){
     }).catch(()=>{details.children[i].querySelector('em').textContent='Answer list unavailable'}));
     loadAi();
     loadResetCode();
+    loadRemoved();
     clearInterval(timer);
     timer=setInterval(()=>{
       if(panel.hidden||!panel.isConnected){clearInterval(timer);return}
@@ -105,6 +107,17 @@ export function mountDevTools(hooks){
       <div class="devRow"><button type="button" data-dev="copy-code">COPY TODAY’S CODE</button></div>
       <p>Players type it in the small box at the bottom of today’s results. It removes their finished game for today, from their browser and from the score curve, and starts the Daily again; the replay counts instead.${r.durable?'':' Storage isn’t durable here, so codes change when the server restarts.'}</p>`;
     box.querySelector('[data-dev=copy-code]').onclick=async e=>{try{await navigator.clipboard.writeText(r.today);e.target.textContent='COPIED'}catch{e.target.textContent=r.today}};
+  }
+
+  // Abnormal scores kept off the curves (abnormal-scores.js), newest Daily first.
+  async function loadRemoved(){
+    const box=panel.querySelector('[data-dev-removed]');
+    if(!box)return;
+    let r;
+    try{r=await hooks.removedScores()}catch(error){box.textContent='Could not load the list: '+error.message;return}
+    if(!box.isConnected)return;
+    box.innerHTML=`<ul class="devStore">${r.removed.slice(0,100).map(item=>`<li><span>day ${item.day} · played ${dateOf(item.day)}</span><b>${item.points} pts</b></li>`).join('')||'<li>None so far.</li>'}</ul>
+      <p>${r.removed.length} in all. Scores of 600 or more, or with four or more Krillions, are kept off the curve. A daily check catches any that slipped in.</p>`;
   }
 
   // The site's own count of AI judge calls (judge.js recordUsage). Google doesn't report remaining quota

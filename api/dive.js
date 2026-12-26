@@ -7,6 +7,7 @@ import { aiUsage, judgeAnswer, judgmentKey, ruling } from '../judge.js';
 import { isClosedList } from '../catalog-data/closed-lists.js';
 import { DAY_MS } from '../daily-clock.js';
 import { standing } from '../score-curve.js';
+import { abnormal, forgetRemoved, removedScores, setAside } from '../abnormal-scores.js';
 import { readFile } from 'node:fs/promises';
 import { randomBytes, scrypt } from 'node:crypto';
 
@@ -128,6 +129,7 @@ async function removeGame(seed, { dive, score }, user) {
   const key = 'scores:' + seed;
   const ids = [user, typeof dive === 'string' && /^[\da-f-]{36}$/.test(dive) && dive].filter(Boolean).map(id => scoreId(seed, id));
   let removed = ids.length ? await data('ZREM', key, ...ids) : 0;
+  if (ids.length) await forgetRemoved(seed, ids);
   // Games finished before 2026-12-26's update didn't save their dive ID. On that one Daily, take out one
   // equal score instead (the curve is anonymous, so equal scores are interchangeable).
   if (!dive && !removed && seed === LEGACY_RESET_DAY && Number.isInteger(score)) {
@@ -164,8 +166,10 @@ async function complete(body, user) {
   if (mode !== 'Daily') return { score };
   const key = 'scores:' + seed;
   const anonymousId = scoreId(seed, user || dive);
-  await data('ZADD', key, 'NX', score, anonymousId);
-  const recordedScore = Number(await data('ZSCORE', key, anonymousId));
+  // An abnormal score never joins the curve; the player still sees their own result against it.
+  if (abnormal(score / 10, rounds.map(item => item.points))) await setAside(seed, anonymousId, score);
+  else await data('ZADD', key, 'NX', score, anonymousId);
+  const recordedScore = Number(await data('ZSCORE', key, anonymousId) ?? score);
   const spread = await scoreSpread(seed);
   return { score, ...standing(spread, recordedScore / 10), spread, global: durable };
 }
@@ -215,6 +219,10 @@ export default async function handler(req, res) {
       if (!devAllowed(req)) return reply(401, { error: 'Password required.' });
       const day = today();
       return reply(200, { day, today: await resetCode(day), tomorrow: await resetCode(day + 1), durable });
+    }
+    if (body.action === 'dev-removed') {
+      if (!devAllowed(req)) return reply(401, { error: 'Password required.' });
+      return reply(200, { removed: await removedScores() });
     }
     if (body.action === 'dev-logout') {
       res.setHeader('Set-Cookie', 'dive_dev=; Max-Age=0; Path=/api; HttpOnly; SameSite=Strict' + secure);
