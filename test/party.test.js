@@ -76,6 +76,7 @@ test('an AI check stops the timer, and one that never returns lets it run again'
   const room = game(), popAt = room.popAt;
   party.pause(room, 10000); party.release(room, 13000);
   assert.equal(room.popAt, popAt + 3000);
+  assert.equal(party.view(room, 1, 13000).age, 10000 - party.FIRST); // the gauge skips the pause too
   party.pause(room, popAt); awake(room, popAt);
   assert(!party.advance(room, popAt + 1000, DAY, half));
   party.advance(room, popAt + party.HOLD, DAY, half);

@@ -2,16 +2,32 @@
 // The rules live on the server (party-room.js, api/party.js); this file draws the room it sends about once
 // a second and posts what the player does. The flask's timer is never sent, so nothing here knows when it
 // will pop: the flask's color and pH only show how long it has been going.
-import {buddies} from './party-buddies.js';
-import {burst, floatText, flash, fxOn, rain, shake} from './fx.js';
+import {buddies, FUSE_MIN, FUSE_MAX} from './party-buddies.js';
+import {bubbles, burst, floatText, flash, fxOn, rain, shake} from './fx.js';
 import {eventCategories} from './daily-balance.js';
 
 // The flask, drawn from pixels: g is glass, w is the liquid, o a bubble in it.
 const FLASK = ['..ggggggg..', '...g...g...', '...g...g...', '...g...g...', '...g...g...', '..g.....g..', '..gwwwwwg..', '.gwwwwowwg.', '.gwwowwwwg.', 'gwwwwwwwwwg', 'gwwwwwwowwg', 'gwowwwwwwwg', 'ggggggggggg'];
 const flaskArt = '<svg viewBox="0 0 11 13" aria-hidden="true">' + FLASK.flatMap((row, y) => [...row].map((cell, x) => cell === '.' ? '' :
-  `<rect x="${x}" y="${y}" width="1.02" height="1.02" fill="${{g: '#d8ecf7', w: 'currentColor', o: '#ffffff'}[cell]}"/>`)).join('') + '</svg>';
+  `<rect x="${x}" y="${y}" width="1.02" height="1.02" fill="${{g: '#d8ecf7', w: 'currentColor', o: '#ffffff'}[cell]}"/>`)).join('')
+  // Cracks in the glass, shown once the flask is critical.
+  + '<g class="cracks" fill="#08101d">' + [[2, 8], [3, 9], [3, 10], [8, 7], [7, 8], [7, 9], [8, 10], [5, 11]].map(([x, y]) => `<rect x="${x}" y="${y}" width=".55" height="1.02"/>`).join('') + '</g></svg>';
 // Universal indicator, from a fresh buffer to an exhausted one, by seconds since the flask was lit.
-const INDICATOR = [[0, '#8f7bff'], [6, '#4aa8ff'], [11, '#3ddc84'], [16, '#d8e04a'], [21, '#ffab3d'], [26, '#ff4d5e']];
+const INDICATOR = [[0, '#8f7bff'], [5, '#4aa8ff'], [FUSE_MIN / 1000, '#ffd23d'], [15, '#ff9a3d'], [20, '#ff4d5e']];
+const STAGES = [[0, 'STABLE', 'can’t pop yet'], [FUSE_MIN / 1000, 'UNSTABLE', 'could pop any second'], [20, 'CRITICAL', 'about to blow']];
+const stageAt = (list, age) => list.filter(([from]) => age >= from).pop() ?? list[0];
+
+// The table is a flat circle seen from an angle: a point at `angle` (0 right, 90° nearest you) and `reach`
+// (1 at the seats) lands on screen nearer and bigger toward the front.
+const TILT = .22;
+function project({cx, cy, rx, ry}, angle, reach = 1) {
+  const near = Math.sin(angle) * reach, scale = 1 / (1 - TILT * near);
+  return [cx + rx * Math.cos(angle) * reach * scale, cy + ry * near * scale, scale];
+}
+const ring = (view, reach, from = 0, turn = Math.PI * 2, drop = 0) => Array.from({length: 73}, (_, i) => {
+  const [x, y] = project(view, from + turn * i / 72, reach);
+  return (i ? 'L' : 'M') + x.toFixed(1) + ' ' + (y + drop).toFixed(1);
+}).join('');
 const settingLabels = {hearts: 'Hearts', turn: 'Shortest turn', size: 'Players', topic: 'Topic'};
 const settingChoices = {
   hearts: [1, 2, 3, 5].map(n => [n, n + (n === 1 ? ' heart' : ' hearts')]),
@@ -19,9 +35,9 @@ const settingChoices = {
   size: [2, 3, 4, 6, 8, 10].map(n => [n, 'Up to ' + n]),
   topic: ['All events', ...Object.keys(eventCategories)].map(name => [name, name]),
 };
-const rules = ['Everyone gets the same prompt. When you hold the flask, type an answer to pass it on.',
+const rules = ['Everyone gets the same prompt. When you hold the flask, type an answer and press Enter (Go on a phone) to pass it on.',
   'No repeats: an answer someone already gave this round won’t count.',
-  'The flask pops after a hidden 10 to 30 seconds, and the timer keeps running as it is passed. If it is nearly out, the next player still gets a fair turn, a little shorter each time.',
+  'The flask pops after a hidden 10 to 30 seconds, and the timer keeps running as it is passed. The ring around the table fills as it ages: past the notch, it can go at any moment. If it is nearly out, the next player still gets a fair turn, a little shorter each time.',
   'Holding it when it pops costs a heart. Wrong answers only cost time.',
   'Rarer answers score more, and every 600 points earns a heart.',
   'The last player with a heart wins.'];
@@ -85,12 +101,12 @@ export function mountParty({app, draw, read, save, tone, escapeText, tierNames, 
     const next = await post({name: me.name, buddy: me.buddy, ...body});
     seen = {}; take(next); wait();
   }
-  async function act(action, more) {
-    if (busy) return;
-    busy = true;
+  // One at a time, in order, so a setting changed just before START still counts.
+  let queue = Promise.resolve();
+  const act = (action, more) => queue = queue.then(async () => {
+    if (!code) return;
     try { take(await post({action, ...more})); } catch (error) { say(error.message); }
-    busy = false;
-  }
+  });
   async function exit() {
     const old = code;
     clearTimeout(timer); code = null; room = null; keep();
@@ -185,7 +201,9 @@ export function mountParty({app, draw, read, save, tone, escapeText, tierNames, 
       screen = 'game';
       app.innerHTML = `<section class="partyGame"><div class="partyTop"><span></span><button class="chip" data-party="leave">LEAVE</button></div>
         <article class="promptCard"></article>
-        <div class="partyTable"><ul class="seats"></ul><div class="flask" hidden>${flaskArt}<span></span></div><p class="partySay" role="status"></p></div>
+        <p class="flaskState"><b></b> <span></span></p>
+        <div class="partyTable"><svg class="bench" aria-hidden="true"><path class="side"/><path class="top"/><path class="grain"/><path class="beam"/><path class="track"/><path class="notch"/><path class="gauge" pathLength="100"/></svg><ul class="seats"></ul><div class="flask" hidden><i>${flaskArt}</i></div></div>
+        <p class="partySay" role="status"></p>
         <div class="partyDock"></div></section>`;
       scrollTo(0, 0);
       draw();
@@ -193,7 +211,7 @@ export function mountParty({app, draw, read, save, tone, escapeText, tierNames, 
     const dock = $('.partyDock');
     if (dock.kind !== dockKind) {
       dock.kind = dockKind;
-      dock.innerHTML = playing ? `<form class="answerDock"><output class="guessFeedback" aria-live="polite"></output><div class="inputMeter"><input class="answer" maxlength="80" aria-label="Your answer" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" enterkeyhint="go"></div><button class="diveSubmit" type="submit">PASS IT</button></form>`
+      dock.innerHTML = playing ? `<form class="answerDock"><output class="guessFeedback" aria-live="polite"></output><div class="inputMeter"><input class="answer" maxlength="80" aria-label="Your answer" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" enterkeyhint="go"></div></form>`
         : `<p class="partyWatch">${mine.answers || room.pop?.id === room.you || room.round > 1 ? 'You’re out. Watch how it ends!' : 'Watching this game. You’re in the next one.'}</p>`;
       if (playing) {
         $('.answerDock').onsubmit = event => { event.preventDefault(); submit(); };
@@ -209,7 +227,7 @@ export function mountParty({app, draw, read, save, tone, escapeText, tierNames, 
     }
     const holding = room.holder === room.you;
     $('.partyGame').classList.toggle('mine', holding && !waiting);
-    if (input) input.placeholder = holding ? 'Your turn! Type an answer…' : 'Get an answer ready…';
+    if (input) input.placeholder = holding ? 'Your turn! Type an answer, then Enter' : 'Get an answer ready…';
     seats($('.seats'));
     if (holding && !waiting && seen.turn !== room.turn) { seen.turn = room.turn; feedback(''); tone(660); }
     speak();
@@ -227,6 +245,7 @@ export function mountParty({app, draw, read, save, tone, escapeText, tierNames, 
       list.ids = ids;
       list.innerHTML = room.players.map(entry => `<li class="seat" data-seat="${entry.id}"><span class="face" aria-hidden="true">${buddies[entry.buddy][0]}</span><b>${escapeText(entry.name)}</b><span class="hearts"></span><span class="heartMeter" aria-hidden="true"><i></i></span></li>`).join('');
     }
+    layout();
     for (const entry of room.players) {
       const element = list.querySelector(`[data-seat="${entry.id}"]`), out = entry.hearts < 1;
       element.className = 'seat' + (entry.id === room.you ? ' you' : '') + (entry.id === room.holder ? ' turn' : '') + (out ? ' out' : '') + (entry.away ? ' away' : '');
@@ -240,11 +259,13 @@ export function mountParty({app, draw, read, save, tone, escapeText, tierNames, 
     if (room.pop) {
       const you = room.pop.id === room.you, {examples} = room.pop;
       line = (room.pop.away ? nameOf(room.pop.id) + (you ? ' were' : ' was') + ' away too long' : 'POP! ' + nameOf(room.pop.id) + (room.pop.out ? (you ? ' are out' : ' is out') : (you ? ' lose' : ' loses') + ' a heart'))
-        + (examples.length ? '<small>Nobody said: ' + examples.map(escapeText).join(' · ') + '</small>' : '');
+        + (examples.length ? '<small>Nobody said: ' + examples.map(escapeText).join(' · ') + '</small>' : '')
+        // A Krillion's fun fact waits for the pause: longer text during play would shrink the table.
+        + (room.last?.fact ? `<small>${escapeText(room.last.answer)}: ${escapeText(room.last.fact)}</small>` : '');
     } else {
       const {last} = room, turn = room.age < 0 ? 'Get ready. ' + (room.holder === room.you ? 'You go first!' : nameOf(room.holder) + ' goes first.')
         : room.checking ? 'Checking that one. The timer is stopped.' : room.holder === room.you ? 'You have the flask!' : nameOf(room.holder) + ' has the flask';
-      line = turn + (last ? `<small style="--ink:${tierColors[last.points]}">${nameOf(last.id)}: “${escapeText(last.answer)}” <em>+${last.points} ${tierNames[last.points]}</em>${last.heart ? ' · earned a heart!' : ''}${last.fact ? '<br>' + escapeText(last.fact) : ''}</small>` : '');
+      line = turn + (last ? `<small style="--ink:${tierColors[last.points]}">${nameOf(last.id)}: “${escapeText(last.answer)}” <em>+${last.points} ${tierNames[last.points]}</em>${last.heart ? ' · earned a heart!' : ''}</small>` : '');
     }
     put($('.partySay'), line);
   }
@@ -253,7 +274,7 @@ export function mountParty({app, draw, read, save, tone, escapeText, tierNames, 
     const at = middle(room.pop.id);
     tone(room.pop.id === room.you ? 90 : 150);
     if (!at) return;
-    burst(at[0], at[1] - 30, {colors: ['#ff4d5e', '#ffab3d', '#d8ecf7'], count: 44, power: 1.2, emoji: ['💥', '🧪']});
+    burst(at[0], at[1], {colors: ['#ff4d5e', '#ffab3d', '#d8ecf7'], count: 60, power: 1.4, emoji: ['💥', '🧪']});
     if (room.pop.id === room.you) { flash('#ff4d5e'); shake(2); }
   }
   function scored() {
@@ -264,27 +285,78 @@ export function mountParty({app, draw, read, save, tone, escapeText, tierNames, 
     if (points >= 85) burst(at[0], at[1] + 20, {colors: [tierColors[points], '#ffffff'], count: points === 100 ? 60 : 24, emoji: [eventEmoji[room.event] ?? '🧪']});
     if (points === 100) rain(['⚛️', '🦐', '🏅'], 20);
   }
-  // Moves the flask over its holder and colors it by how long it has been going.
+  // Seats everyone evenly around the table, in turn order clockwise, with this player nearest the screen.
+  let table = null;
+  const angleOf = id => { const n = room.players.length, at = room.players.findIndex(entry => entry.id === id), front = room.players.findIndex(entry => entry.id === room.you); return Math.PI / 2 + (at - front) / n * Math.PI * 2; };
+  function layout() {
+    const box = $('.partyTable'), w = box.clientWidth, h = box.clientHeight, first = box.querySelector('.seat');
+    if (!first || !w || !h) return;
+    const sw = first.offsetWidth, sh = first.offsetHeight, mark = [w, h, sw, sh, room.players.map(entry => entry.id)].join();
+    if (table?.mark === mark && table.box === box) return;
+    // The far seats rise 1/(1+TILT) of the depth above the middle and the near ones 1/(1-TILT) below it.
+    const back = 1 / (1 + TILT), front = 1 / (1 - TILT), room4 = Math.max(60, h - sh * 1.12 - 4);
+    const widest = (w - sw * 1.04) / 2 / 1.03, ry = Math.min(room4 / (back + front), widest * .78), rx = Math.min(widest, ry / .5);
+    const spare = room4 - ry * (back + front);
+    table = {mark, box, cx: w / 2, cy: sh * .52 + spare / 2 + ry * back, rx, ry};
+    for (const entry of room.players) {
+      const [x, y, scale] = project(table, angleOf(entry.id)), seat = box.querySelector(`[data-seat="${entry.id}"]`);
+      seat.style.left = x + 'px'; seat.style.top = y + 'px'; seat.style.zIndex = Math.round(y);
+      seat.style.setProperty('--near', (.9 + (scale - back) / (front - back) * .22).toFixed(3));
+    }
+    const draw = (name, path) => box.querySelector('.' + name).setAttribute('d', path), thick = Math.max(8, ry * .13), start = -Math.PI / 2;
+    draw('side', ring(table, .84, 0, Math.PI * 2, thick) + 'Z'); draw('top', ring(table, .84) + 'Z');
+    draw('grain', ring(table, .5) + 'Z' + ring(table, .25) + 'Z');
+    draw('track', ring(table, .73) + 'Z'); draw('gauge', ring(table, .73, start));
+    const notch = start + Math.PI * 2 * FUSE_MIN / FUSE_MAX, [x1, y1] = project(table, notch, .65), [x2, y2] = project(table, notch, .81);
+    draw('notch', `M${x1} ${y1}L${x2} ${y2}`);
+    table.fresh = true;
+  }
+  // Slides the flask along the table to its holder and shows how far gone it is: the flask swells, the ring
+  // around the table fills, the screen's edge glows and the ticking speeds up. All of it follows the flask's
+  // age, never its hidden timer. The ring's notch marks the soonest it can pop.
+  let nextTick = 0;
   function tick() {
     const flask = $('.flask');
     if (!flask || room?.phase !== 'play') return;
-    const target = room.holder != null && $(`[data-seat="${room.holder}"]`), age = (performance.now() - litAt) / 1000;
-    flask.hidden = !target;
-    if (!target) return;
-    flask.style.left = target.offsetLeft + target.offsetWidth / 2 + 'px';
-    flask.style.top = target.offsetTop + 'px';
-    flask.classList.toggle('flip', target.offsetLeft + target.offsetWidth / 2 > flask.parentElement.offsetWidth - 90);
-    const shade = INDICATOR.filter(([from]) => age >= from).pop() ?? INDICATOR[0];
-    flask.style.color = shade[1];
-    flask.style.setProperty('--beat', Math.max(.25, 1.2 - age * .04) + 's');
-    flask.classList.toggle('lit', age >= 0); flask.classList.toggle('hot', age >= 21);
-    flask.querySelector('span').textContent = age < 0 ? Math.ceil(-age) : 'pH ' + Math.max(2, 7.4 - Math.max(0, age) * .15).toFixed(1);
+    layout();
+    const game = $('.partyGame'), holding = room.holder != null && table;
+    if (room.checking) litAt = performance.now() - room.age;
+    const age = (performance.now() - litAt) / 1000, heat = Math.min(1, Math.max(0, age) / (FUSE_MAX / 1000));
+    flask.hidden = !holding;
+    game.classList.toggle('idle', !holding);
+    const [, stage, meaning] = stageAt(STAGES, age), color = stageAt(INDICATOR, age)[1];
+    game.dataset.stage = !holding || age < 0 ? 'idle' : stage.toLowerCase();
+    game.style.setProperty('--heat', holding ? heat.toFixed(3) : 0); game.style.setProperty('--shade', color);
+    game.style.setProperty('--beat', Math.max(.22, 1.1 - heat * .9).toFixed(2) + 's');
+    const [label, note] = $('.flaskState').children;
+    put(label, !holding ? 'POP!' : age < 0 ? 'READY IN ' + Math.ceil(-age) : room.checking ? 'PAUSED' : stage);
+    put(note, !holding ? 'new flask coming' : age < 0 ? 'read the prompt' : room.checking ? 'checking an answer' : meaning);
+    if (!holding) { table && (table.holder = null); return; }
+    const angle = angleOf(room.holder), {cx, cy, rx, ry} = table;
+    if (table.holder !== room.holder || table.fresh) {
+      const moved = table.holder != null && table.holder !== room.holder;
+      table.holder = room.holder; table.fresh = false;
+      flask.style.left = cx + rx * .4 * Math.cos(angle) + 'px';
+      flask.style.top = cy + ry * (.36 + .3 * Math.sin(angle)) + 'px';
+      flask.style.setProperty('--tall', Math.min(130, ry * .74) + 'px');
+      const [x1, y1] = project(table, angle - .2, .86), [x2, y2] = project(table, angle + .2, .86);
+      $('.beam').setAttribute('d', `M${cx} ${cy}L${x1} ${y1}L${x2} ${y2}Z`);
+      if (moved && fxOn()) flask.firstChild.animate([{translate: '0 0'}, {translate: '0 -34px', offset: .45}, {translate: '0 0'}], {duration: 420, easing: 'ease-in-out'});
+    }
+    $('.gauge').style.strokeDasharray = heat * 100 + ' 200';
+    if (age < 0 || room.checking) return;
+    const now = performance.now();
+    if (now >= nextTick) {
+      nextTick = now + Math.max(280, 1000 - heat * 800);
+      tone(stage === 'CRITICAL' ? 300 : stage === 'UNSTABLE' ? 230 : 180);
+      if (age > FUSE_MIN / 1000) { const box = flask.getBoundingClientRect(); bubbles(box.left + box.width / 2, box.top + 6, 2, 8); }
+    }
   }
   setInterval(() => {
     if (screen !== 'game' || !room) return;
     // The first turn begins between polls.
     if (room.age < 0 && performance.now() >= litAt) { room.age = 0; show(); } else tick();
-  }, 200);
+  }, 100);
 
   function feedback(html, miss) {
     const output = $('.guessFeedback');

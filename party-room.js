@@ -8,9 +8,8 @@ import {normalize} from './matching.js';
 import {questions} from './answer-bank.js';
 import {featuredDailies, pausedEvents} from './features.js';
 import {eventCategories} from './daily-balance.js';
-import {buddyNames} from './party-buddies.js';
+import {buddyNames, FUSE_MIN, FUSE_MAX} from './party-buddies.js';
 
-export const FUSE_MIN = 10000, FUSE_MAX = 30000; // a fresh flask lasts 10 to 30 seconds
 export const TURN_FLOOR = 4;        // each top-up of a nearly spent timer is a second shorter, down to this many
 export const LAG = 1200;            // extra time on each turn's minimum, since players hear of it by polling
 export const METER = 600;           // points that earn a heart
@@ -166,7 +165,7 @@ export function advance(room, now, day, random = Math.random) {
     // An AI check that never came back stops holding the timer.
     if (room.hold) {
       if (now < room.hold.until) return changed;
-      room.popAt += room.hold.until - room.hold.at; room.hold = null; changed = true;
+      release(room, room.hold.until); changed = true;
     }
     const holder = room.players.find(player => player.id === room.holder);
     const away = holder && now >= room.litAt && now - holder.seen > GAME_AWAY;
@@ -188,7 +187,9 @@ export const canAnswer = (room, id, turn, now) => room.phase === 'play' && !room
 export function pause(room, now) { room.hold = {at: now, until: now + HOLD}; room.checks++; room.activeAt = now; }
 export function release(room, now) {
   if (!room.hold) return;
-  room.popAt += Math.min(now, room.hold.until) - room.hold.at;
+  // The flask's age skips the pause too, so the gauge on the page stays true.
+  const paused = Math.min(now, room.hold.until) - room.hold.at;
+  room.popAt += paused; room.litAt += paused;
   room.hold = null;
 }
 export const isUsed = (room, name) => room.used.includes(normalize(name));
@@ -213,7 +214,7 @@ export function view(room, id, now) {
     players: room.players.map(({id, name, buddy, hearts, meter, points, answers, best, seen}) => ({id, name, buddy, hearts, meter, points, answers, best: best ?? null, away: now - seen > GAME_AWAY})),
     ...(room.phase !== 'lobby' && {
       event: room.event, prompt: room.prompt, holder: room.pop || !playing ? null : room.holder, turn: room.turn, last: room.last,
-      age: now - room.litAt, checking: Boolean(room.hold), winner: room.winner ?? null, answered: room.used.length,
+      age: (room.hold ? room.hold.at : now) - room.litAt, checking: Boolean(room.hold), winner: room.winner ?? null, answered: room.used.length,
       pop: room.pop && {id: room.pop.id, out: room.pop.out, away: room.pop.away, examples: room.pop.examples, answered: room.pop.answered, round: room.round},
     }),
   };
