@@ -94,7 +94,7 @@ export function leave(room, id, now) {
 export function start(room, now, day, random = Math.random) {
   for (const player of gone(room, now)) leave(room, player.id, now);
   if (room.players.length < 2) return false;
-  for (const player of room.players) Object.assign(player, {hearts: room.settings.hearts, meter: 0, points: 0, answers: 0, best: null});
+  for (const player of room.players) Object.assign(player, {hearts: room.settings.hearts, meter: 0, bar: [], points: 0, answers: 0, best: null});
   for (let i = room.players.length - 1; i > 0; i--) { // a new seating each game
     const j = Math.floor(random() * (i + 1));
     [room.players[i], room.players[j]] = [room.players[j], room.players[i]];
@@ -135,12 +135,24 @@ function give(room, id, now) {
 function finish(room) {
   room.phase = 'over'; room.winner = alive(room)[0]?.id ?? null; room.hold = null;
 }
+// The meter's sections, one per answer in the order given: [the answer's points, how much of it still shows].
+// Buying a heart uses up the oldest, leaving the newest `total` points.
+function newest(bar = [], total) {
+  const kept = [];
+  for (const [points, size] of [...bar].reverse()) {
+    const left = Math.min(size, total);
+    if (left > 0) kept.unshift([points, left]);
+    total -= left;
+  }
+  return kept;
+}
 // Points above the meter's top become a heart, up to four (or the starting number, if that is higher).
 function fill(room, player) {
   const most = Math.max(4, room.settings.hearts);
   let gained = false;
   while (player.meter >= METER && player.hearts > 0 && player.hearts < most) { player.meter -= METER; player.hearts++; gained = true; }
   player.meter = Math.min(player.meter, METER);
+  if (gained) player.bar = newest(player.bar, player.meter);
   return gained;
 }
 // Brings the room up to the present: pops, new prompts, public starts and absent players. Returns
@@ -198,7 +210,11 @@ export function accept(room, {canonical, points, judged, fact}, now) {
   const player = room.players.find(entry => entry.id === room.holder);
   room.used.push(normalize(canonical));
   player.seen = now;
-  player.points += points; player.answers++; player.meter += points;
+  player.points += points; player.answers++;
+  // Someone who can't hold another heart keeps a full meter, so only what fits is added.
+  const most = Math.max(4, room.settings.hearts), size = player.hearts < most ? points : Math.min(points, METER - player.meter);
+  player.meter += size;
+  if (size > 0) player.bar = [...player.bar ?? [], [points, size]];
   if (points > (player.best?.points ?? 0)) player.best = {answer: canonical, points};
   room.last = {id: player.id, answer: canonical, points, judged: Boolean(judged), heart: fill(room, player), ...(fact && {fact}), turn: room.turn};
   room.activeAt = now;
@@ -212,7 +228,7 @@ export function view(room, id, now, draft) {
   return {
     v: room.version, code: room.code, open: room.open, settings: room.settings, phase: room.phase, you: id, host: room.host, now, round: room.round,
     startsIn: room.startAt ? Math.max(0, room.startAt - now) : null,
-    players: room.players.map(({id, name, buddy, hearts, meter, points, answers, best, seen}) => ({id, name, buddy, hearts, meter, points, answers, best: best ?? null, away: now - seen > GAME_AWAY})),
+    players: room.players.map(({id, name, buddy, hearts, meter, bar, points, answers, best, seen}) => ({id, name, buddy, hearts, meter, bar: bar ?? [], points, answers, best: best ?? null, away: now - seen > GAME_AWAY})),
     ...(room.phase !== 'lobby' && {
       event: room.event, prompt: room.prompt, holder: room.pop || !playing ? null : room.holder, turn: room.turn, last: room.last,
       age: (room.hold ? room.hold.at : now) - room.litAt, checking: Boolean(room.hold), winner: room.winner ?? null, answered: room.used.length,

@@ -43,7 +43,7 @@ const rules = ['Everyone gets the same prompt. When you hold the flask, type an 
   'The ring around the table fills during your turn. Before the notch you are safe. Past it, the flask can pop at any moment.',
   'Everyone sees what the player with the flask is typing.',
   'Holding it when it pops costs a heart. Wrong answers only cost time.',
-  'Rarer answers score more, and every 600 points earns a heart.',
+  'Rarer answers score more, and every 600 points earns a heart. Each answer adds a section to your bar in its rarity’s color; a full bar is a heart.',
   'The last player with a heart wins.'];
 
 export function mountParty({app, draw, read, save, tone, escapeText, tierNames, tierColors, eventEmoji, chip, link, solo}) {
@@ -261,7 +261,11 @@ export function mountParty({app, draw, read, save, tone, escapeText, tierNames, 
       const element = list.querySelector(`[data-seat="${entry.id}"]`), out = entry.hearts < 1;
       element.className = 'seat' + (entry.id === room.you ? ' you' : '') + (entry.id === room.holder ? ' turn' : '') + (out ? ' out' : '') + (entry.away ? ' away' : '');
       put(element.querySelector('.hearts'), out ? 'OUT' : `<span aria-hidden="true">${'♥'.repeat(entry.hearts)}</span><span class="srOnly">${entry.hearts} ${entry.hearts === 1 ? "heart" : "hearts"}</span>`);
+      // One section per answer, in its rarity's color, with a thin gap after each.
+      let from = 0;
+      const stops = entry.bar.map(([points, size]) => { const start = from, end = from += size / 6, gap = end - Math.min(.9, size / 24); return `${tierColors[points]} ${start}% ${gap}%,#0e192b ${gap}% ${end}%`; });
       element.style.setProperty('--full', entry.meter / 6 + '%');
+      element.style.setProperty('--bar', stops.length ? `linear-gradient(90deg,${stops.join()})` : 'none');
     }
   }
   const nameOf = id => id === room.you ? 'You' : escapeText(player(id)?.name ?? 'Someone');
@@ -276,7 +280,7 @@ export function mountParty({app, draw, read, save, tone, escapeText, tierNames, 
     } else {
       const {last} = room, turn = room.age < 0 ? 'Get ready. ' + (room.holder === room.you ? 'You go first!' : nameOf(room.holder) + ' goes first.')
         : room.checking ? 'Checking that one. The timer is stopped.' : room.holder === room.you ? 'You have the flask!' : nameOf(room.holder) + ' has the flask';
-      line = turn + (last ? `<small style="--ink:${tierColors[last.points]}">${nameOf(last.id)}: “${escapeText(last.answer)}” <em>+${last.points} ${tierNames[last.points]}</em>${last.heart ? ' · earned a heart!' : ''}</small>` : '');
+      line = `<span class="who">${turn}</span>` + (last ? `<small style="--ink:${tierColors[last.points]}">${nameOf(last.id)}: “${escapeText(last.answer)}” <em>+${last.points} ${tierNames[last.points]}</em>${last.heart ? ' · earned a heart!' : ''}</small>` : '');
     }
     put($('.partySay'), line);
   }
@@ -294,6 +298,7 @@ export function mountParty({app, draw, read, save, tone, escapeText, tierNames, 
     const left = now.length - same + goal.length - same, step = fxOn() ? Math.ceil(left / 6) : left;
     typing.shown = (now.length > same ? now.slice(0, Math.max(same, now.length - step)) : goal.slice(0, same + step)).join('');
     line.hidden = !typing.shown;
+    $('.partyGame').classList.toggle('typing', !line.hidden);
     if (line.hidden) return;
     const [who, words] = line.children, name = player(room.holder)?.name + ': ';
     if (who.textContent !== name) who.textContent = name;

@@ -74,6 +74,15 @@ test('600 points earn a heart, up to four', () => {
   assert.deepEqual([ada.hearts, ada.meter, room.last.heart], [4, 600, false]);
 });
 
+test('each answer adds a section to the meter, and a heart uses up the oldest', () => {
+  const room = game(['Ada', 'Bo'], {hearts: 2}), [ada] = room.players;
+  const say = (points, i) => { room.holder = ada.id; party.accept(room, {canonical: 'a' + i, points}, 5000); };
+  [10, 30, 60, 85, 100].forEach(say);
+  assert.deepEqual(party.view(room, 1, 5000).players[0].bar, [[10, 10], [30, 30], [60, 60], [85, 85], [100, 100]]);
+  [100, 100, 85, 85].forEach((points, i) => say(points, 'b' + i)); // 655 in all: a heart and 55 left
+  assert.deepEqual([ada.hearts, ada.meter, ada.bar], [3, 55, [[85, 55]]]);
+});
+
 test('an AI check stops the timer, and one that never returns lets it run again', () => {
   const room = game(), popAt = room.popAt;
   party.pause(room, 10000); party.release(room, 13000);
