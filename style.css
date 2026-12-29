@@ -508,6 +508,7 @@ body.keyboard .partySay{font-size:17px}body.keyboard .partySay small{font-size:1
 .partyChat{min-width:0;background:#0b1526ee;border:2px solid #203658;padding:10px 12px;font-size:18px;line-height:1.2}
 .chatHead{display:flex;align-items:center;gap:10px;margin-bottom:6px;color:#c9d9ec;letter-spacing:.14em}.chatHead b{font-weight:400;flex:1}.chatTurn{display:none;color:#ffe588}.partyChat.turn:focus-within .chatTurn{display:block}.chatLog:empty::before{content:"No messages yet. Press / to chat.";color:#7f93ad}.partyChat.float:not(.open) .chatLog:empty::before{content:none}
 .chatClose{display:none;min-width:36px;min-height:32px;border:0;background:none;color:#c9d9ec;font-size:24px}
+.chatLog .sending{opacity:.65}
 .chatLog{list-style:none;margin:0;padding:0;height:150px;overflow-y:auto;overscroll-behavior:contain}.chatLog li{padding:2px 0;color:#e8f1ff;overflow-wrap:anywhere}
 .chatLog b{font-weight:400;color:#8fb8d8;display:inline-block;max-width:60%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:bottom}.chatLog b+span::before{content:": ";margin-left:-.45em;color:#8fb8d8}.chatLog .mine b{color:var(--cyan)}
 .chatMute{border:0;background:none;padding:2px 4px;color:#7f93ad;font-size:14px;text-decoration:underline}.chatMuted{color:#7f93ad!important}

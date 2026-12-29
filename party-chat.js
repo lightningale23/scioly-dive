@@ -2,6 +2,8 @@
 // half-typed message survives the change of screen. In the lobby and results it is a box on the page; in the
 // game it stays out of the way: new messages show for a few seconds, and / or the chat button opens it.
 const SHOWN_FOR = 7000;
+// The server's limit on one player's messages (say in party-room.js), checked here first so the answer is instant.
+const LIMIT = 4, LIMIT_FOR = 8000;
 
 export function partyChat({send, toAnswer}) {
   const element = document.createElement('section');
@@ -11,16 +13,19 @@ export function partyChat({send, toAnswer}) {
     <ol class="chatLog" role="log" aria-live="polite"></ol><p class="chatNote" role="status"></p>
     <form><input class="chatInput" maxlength="200" aria-label="Chat message" placeholder="Say something…" autocomplete="off" enterkeyhint="send"><button>SEND</button></form>`;
   const $ = selector => element.querySelector(selector), log = $('.chatLog'), input = $('.chatInput');
-  let messages = [], muted = new Set(), you = null, seen = 0, inGame = false, isOpen = false, sending = false;
+  let messages = [], muted = new Set(), you = null, seen = 0, inGame = false, isOpen = false;
+  // Messages on their way to the server, shown at once. Each goes when its saved copy comes back.
+  let waiting = [], sends = 0, times = [], name = '', line = Promise.resolve();
 
   function draw() {
     const low = log.scrollHeight - log.scrollTop - log.clientHeight < 40;
-    log.replaceChildren(...messages.filter(message => !muted.has(message.from)).map(message => {
+    log.replaceChildren(...[...messages.filter(message => !muted.has(message.from)), ...waiting].map(message => {
       const line = document.createElement('li'), name = document.createElement('b'), text = document.createElement('span');
       name.textContent = message.name; text.textContent = message.text;
       line.append(name, ' ', text);
       line.dataset.id = message.id;
       line.classList.toggle('mine', message.from === you);
+      line.classList.toggle('sending', message.id < 0);
       line.classList.toggle('new', performance.now() - message.at < SHOWN_FOR);
       if (message.from !== you) {
         const mute = document.createElement('button');
@@ -55,35 +60,47 @@ export function partyChat({send, toAnswer}) {
     if (who) { who === 'none' ? muted.clear() : muted.add(Number(who)); draw(); }
   });
   element.addEventListener('keydown', event => { if (event.key === 'Escape' && inGame) { event.stopPropagation(); close(); } });
-  $('form').onsubmit = async event => {
+  $('form').onsubmit = event => {
     event.preventDefault();
     const text = input.value.trim(), note = $('.chatNote');
     if (!text) { if (inGame) close(); return; }
-    if (sending) return;
-    sending = true; note.textContent = '';
-    const problem = await send(text);
-    sending = false;
-    if (problem) { note.textContent = problem; return; }
-    if (input.value.trim() === text) input.value = '';
+    const now = performance.now();
+    times = times.filter(at => now - at < LIMIT_FOR);
+    if (times.length >= LIMIT) { note.textContent = 'Too fast! Wait a few seconds.'; return; }
+    times.push(now);
+    const message = {id: -++sends, from: you, name, text, at: now};
+    waiting.push(message);
+    input.value = ''; note.textContent = '';
+    draw(); log.scrollTop = log.scrollHeight;
     // In a game, back to the answer box: the message has shown.
-    if (inGame && !input.value) close();
+    if (inGame) close();
+    // One at a time, so they arrive in order. One that fails comes back to the box with the reason.
+    line = line.then(async () => {
+      const problem = await send(text);
+      if (!problem || !element.isConnected) return;
+      waiting = waiting.filter(entry => entry !== message); draw();
+      if (!input.value) input.value = text;
+      if (inGame && !isOpen) open(false);
+      note.textContent = problem;
+    });
   };
   // Lines fade out of the closed chat by themselves.
   const fade = setInterval(() => {
-    for (const line of log.querySelectorAll('.new')) { const message = messages.find(entry => entry.id === Number(line.dataset.id)); if (!message || performance.now() - message.at > SHOWN_FOR) line.classList.remove('new'); }
+    for (const line of log.querySelectorAll('.new')) { const message = [...messages, ...waiting].find(entry => entry.id === Number(line.dataset.id)); if (!message || performance.now() - message.at > SHOWN_FOR) line.classList.remove('new'); }
   }, 500);
   return {
     element, open,
     last: () => messages.at(-1)?.id ?? 0,
     // New messages from the server. The first batch after a reload is history, so it doesn't pop up.
-    take(list = [], me) {
-      you = me;
+    take(list = [], me, called = '') {
+      you = me; name = called;
       const first = !messages.length, fresh = list.filter(message => message.id > (messages.at(-1)?.id ?? 0));
       if (!fresh.length) return;
-      messages = [...messages, ...fresh.map(message => ({...message, at: performance.now() - (first && fresh.length > 1 ? SHOWN_FOR : 0)}))].slice(-60);
+      messages = [...messages, ...fresh.map(message => ({...message, at: (message.from === me && waiting.shift()?.at) || performance.now() - (first && fresh.length > 1 ? SHOWN_FOR : 0)}))].slice(-60);
       draw();
     },
-    recent: () => messages.length > 0 && performance.now() - messages.at(-1).at < 20000,
+    // Whether people are chatting, so the page should ask for messages more often.
+    lively: () => element.contains(document.activeElement) || messages.length > 0 && performance.now() - messages.at(-1).at < 20000,
     place(slot, game) {
       const typing = document.activeElement === input;
       inGame = game;
@@ -100,7 +117,7 @@ export function partyChat({send, toAnswer}) {
       if (begins && inGame && isOpen && !input.value) close();
     },
     focused: () => element.contains(document.activeElement),
-    reset() { messages = []; muted = new Set(); seen = 0; input.value = ''; log.replaceChildren(); element.remove(); },
+    reset() { messages = []; waiting = []; muted = new Set(); seen = 0; input.value = ''; log.replaceChildren(); element.remove(); },
     stop() { clearInterval(fade); element.remove(); },
   };
 }

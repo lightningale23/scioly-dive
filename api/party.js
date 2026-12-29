@@ -14,7 +14,7 @@ import {judgeAnswer, judgeConfigured, judgmentKey, ruling} from '../judge.js';
 import {maskContacts, maskName, maskWords} from '../party-words.js';
 import {accept, advance, bankFor, canAnswer, cleanDraft, cleanName, cleanSettings, isUsed, join, leave, newRoom, pause, release, remove, say, start, toLobby, view, HOLD} from '../party-room.js';
 
-const READ_FOR = 500, IDLE = 1800, LIST_FOR = 300000, SEEN_EVERY = 15000, AI_PER_TURN = 2;
+const READ_FOR = 500, CHATTING = 20000, READ_CHATTING = 200, IDLE = 1800, LIST_FOR = 300000, SEEN_EVERY = 15000, AI_PER_TURN = 2;
 const dailyRooms = Number(process.env.PARTY_DAILY_ROOMS || 40), judgeLimit = Number(process.env.PARTY_JUDGE_LIMIT || 120);
 const LETTERS = 'BCDFGHJKLMNPQRSTVWXZ'; // no vowels, so a code never spells a word
 const newCode = () => Array.from({length: 4}, () => LETTERS[randomInt(LETTERS.length)]).join('');
@@ -32,21 +32,26 @@ async function load(code) {
 }
 const glance = async code => {
   const kept = recent.get(code);
-  if (kept && Date.now() - kept.at < READ_FOR) return kept;
+  // While people are chatting, messages shouldn't wait on this copy.
+  const chatting = Date.now() - (kept?.room?.chat?.at(-1)?.at ?? 0) < CHATTING;
+  if (kept && Date.now() - kept.at < (chatting ? READ_CHATTING : READ_FOR)) return kept;
   const read = await load(code);
   remember(code, read.room, read.draft);
   return read;
 };
 // Loads a room, brings it up to date, lets `act` change it and saves it. `act` returns the reply, and may
-// return {skip: true} to say it changed nothing. Returns null when the room is gone.
-async function change(code, act) {
+// return {skip: true} to say it changed nothing. Returns null when the room is gone. With `quick`, the first try
+// starts from a room this server read moments ago: saving still fails if that copy is out of date.
+async function change(code, act, quick = false) {
   for (let attempt = 0; attempt < 8; attempt++) {
-    const {room, draft} = await load(code);
+    const kept = quick && attempt === 0 ? recent.get(code) : null, copy = kept?.room && Date.now() - kept.at < 2000;
+    const {room, draft} = copy ? {room: structuredClone(kept.room), draft: kept.draft} : await load(code);
     if (!room) { remember(code, null); return null; }
     const now = Date.now(), before = room.version;
     const moved = advance(room, now, today());
     const result = act(room, now) ?? {};
     if (room.fresh) advance(room, now, today()); // an answer or a leaver ended the last lap: on to a new prompt
+    if (copy && result.skip) continue;
     if (!moved && result.skip) { remember(code, room, draft); return {room, draft, ...result}; }
     room.version = before + 1;
     const left = Math.ceil((room.activeAt - now) / 1000) + IDLE;
@@ -262,7 +267,7 @@ export default async function handler(req, res) {
       remove: (room, me, now) => { if (room.phase !== 'play' && room.host === me.id && body.id !== me.id) remove(room, body.id, now); },
     };
     if (!Object.hasOwn(acts, action)) return reply(400, {error: 'Invalid request'});
-    const done = await change(code, (room, now) => { const me = mine(room); if (!me) return {skip: true}; me.seen = now; return acts[action](room, me, now); });
+    const done = await change(code, (room, now) => { const me = mine(room); if (!me) return {skip: true}; me.seen = now; return acts[action](room, me, now); }, action === 'say');
     const me = mine(done?.room);
     return reply(200, me ? {...view(done.room, me.id, Date.now(), done.draft), ...(refused && {refused})} : {gone: true});
   } catch (error) {

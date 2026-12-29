@@ -81,7 +81,7 @@ export function mountParty({app, draw, read, save, tone, escapeText, tierNames, 
   function wait() {
     clearTimeout(timer);
     if (!code) return;
-    const pace = solo ? 200 : document.hidden ? 6000 : failures ? Math.min(8000, 1000 * 2 ** failures) : room?.phase === 'play' ? 800 : chat.recent() ? 1000 : 2200;
+    const pace = solo ? 200 : document.hidden ? 6000 : failures ? Math.min(8000, 1000 * 2 ** failures) : chat.lively() ? 500 : room?.phase === 'play' ? 800 : 1500;
     timer = setTimeout(poll, pace);
   }
   async function poll() {
@@ -111,7 +111,7 @@ export function mountParty({app, draw, read, save, tone, escapeText, tierNames, 
     litAt = performance.now() - (next.age ?? 0);
     if (!solo && linked() !== code) history.replaceState(null, '', '#' + code);
     keep(); show();
-    chat.take(next.chat, next.you);
+    chat.take(next.chat, next.you, next.players?.find(entry => entry.id === next.you)?.name);
   }
   // Dropped from the room: a phone that slept through the lobby takes its seat again; otherwise it's over.
   async function lost() {
