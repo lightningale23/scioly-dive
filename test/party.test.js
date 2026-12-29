@@ -236,3 +236,20 @@ test('swap saves only over the version it was read at', async () => {
   assert(!await swap('swap-test', 0, {version: 1}, 60));
   assert(await swap('swap-test', 1, {version: 2}, 60));
 });
+
+test('the flask’s buffer holds its pH until the acid has used it up', async () => {
+  const {acidity, drops, indicator, IONS} = await import('../party-flask.js');
+  const {CRITICAL} = await import('../party-buddies.js');
+  assert.equal(drops(0), 0);
+  assert.equal(Math.round(drops(CRITICAL)), IONS);
+  let last = Infinity;
+  for (let turns = 0; turns < 4; turns += .05) {
+    const pH = acidity(turns);
+    assert.ok(pH <= last + 1e-9 && pH >= 1.5 && pH <= 8.3, `pH ${pH} at ${turns}`);
+    assert.match(indicator(pH), /^rgb\(\d+,\d+,\d+\)$/);
+    last = pH;
+  }
+  // Half used up, the pH is the pKa; the crash comes only after the last of the buffer.
+  assert.ok(Math.abs(acidity(CRITICAL / 2) - 6.35) < .05);
+  assert.ok(acidity(CRITICAL * .9) > 5 && acidity(CRITICAL * 1.2) < 3);
+});

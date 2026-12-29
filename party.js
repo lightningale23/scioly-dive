@@ -1,21 +1,13 @@
 // The Buffer Party page (/buffer-party): the landing page, a room's lobby, the game and its result.
 // The rules live on the server (party-room.js, api/party.js); this file draws the room it sends about once
 // a second and posts what the player does. The flask's timer is never sent, so nothing here knows when it
-// will pop: the flask's color and size only show how long this turn has lasted.
+// will pop: the acid in the flask (party-flask.js) only shows how long this turn has lasted.
 import {buddies, CRITICAL, GAUGE_FULL} from './party-buddies.js';
 import {bubbles, burst, floatText, flash, fxOn, rain, shake} from './fx.js';
+import {acidity, BREAKING, drawFlask, FLASK_H, FLASK_W, indicator} from './party-flask.js';
 import {partyChat} from './party-chat.js';
 import {eventCategories} from './daily-balance.js';
 
-// The flask, drawn from pixels: g is glass, w is the liquid, o a bubble in it.
-const FLASK = ['..ggggggg..', '...g...g...', '...g...g...', '...g...g...', '...g...g...', '..g.....g..', '..gwwwwwg..', '.gwwwwowwg.', '.gwwowwwwg.', 'gwwwwwwwwwg', 'gwwwwwwowwg', 'gwowwwwwwwg', 'ggggggggggg'];
-const flaskArt = '<svg viewBox="0 0 11 13" aria-hidden="true">' + FLASK.flatMap((row, y) => [...row].map((cell, x) => cell === '.' ? '' :
-  `<rect x="${x}" y="${y}" width="1.02" height="1.02" fill="${{g: '#d8ecf7', w: 'currentColor', o: '#ffffff'}[cell]}"/>`)).join('')
-  // Cracks in the glass, shown once the flask is critical.
-  + '<g class="cracks" fill="#08101d">' + [[2, 8], [3, 9], [3, 10], [8, 7], [7, 8], [7, 9], [8, 10], [5, 11]].map(([x, y]) => `<rect x="${x}" y="${y}" width=".55" height="1.02"/>`).join('') + '</g></svg>';
-// Universal indicator, from a fresh buffer to an exhausted one, by how long this turn has lasted
-// in shortest turns (the room's setting). It starts over on every pass; no turn can end in a pop before 1.
-const INDICATOR = [[0, '#8f7bff'], [.55, '#4aa8ff'], [1, '#ffd23d'], [1.4, '#ff9a3d'], [CRITICAL, '#ff4d5e']];
 // Names for the CSS and the ticking only; the page never spells them out.
 const STAGES = [[0, 'stable'], [1, 'unstable'], [CRITICAL, 'critical']];
 const stageAt = (list, age) => list.filter(([from]) => age >= from).pop() ?? list[0];
@@ -40,7 +32,8 @@ const settingChoices = {
 };
 const rules = ['Everyone gets the same prompt. When you hold the flask, type an answer and press Enter (Go on a phone) to pass it on.',
   'No repeats: an answer someone already gave this round won’t count.',
-  'The flask settles each time it is passed, but how long it lasts changes from turn to turn. A hidden timer of 10 to 30 seconds carries over, and if it is nearly out, the next player still gets the shortest turn.',
+  'The flask holds a bicarbonate buffer, and acid keeps dripping in. Each H⁺ uses up one blue HCO₃⁻ and fizzes off as CO₂. With none left, the pH crashes.',
+  'Every pass brings a fresh buffer, but how long it lasts changes from turn to turn, and it can break before the HCO₃⁻ runs out. A hidden timer of 10 to 30 seconds carries over, and if it is nearly out, the next player still gets the shortest turn.',
   'Everyone sees what the player with the flask is typing.',
   'Holding it when it pops costs a heart. Wrong answers only cost time.',
   'After the first pop on a prompt, everyone else still in takes one more turn on it. Then a new prompt starts. If nobody pops for a minute, the next answer brings a new prompt.',
@@ -56,7 +49,7 @@ export function mountParty({app, draw, read, save, tone, escapeText, tierNames, 
   if (!buddies[me.buddy]) me.buddy = 0;
   // The seat is kept per tab, so a reload returns to the same room.
   const seat = solo ? null : (() => { try { return JSON.parse(sessionStorage.getItem('scioly-party-seat')); } catch { return null; } })();
-  let code = null, key = seat?.key ?? crypto.randomUUID(), room = null, seen = {}, timer = null, asking = false, busy = false, failures = 0, litAt = 0, screen = '', sent = {}, typing = {};
+  let code = null, key = seat?.key ?? crypto.randomUUID(), room = null, seen = {}, timer = null, asking = false, busy = false, failures = 0, litAt = 0, brokeAt = -BREAKING, screen = '', sent = {}, typing = {};
   const chat = partyChat({
     toAnswer: () => $('.answer')?.focus({preventScroll: true}),
     async send(text) {
@@ -152,7 +145,7 @@ export function mountParty({app, draw, read, save, tone, escapeText, tierNames, 
     screen = 'landing'; chat.reset();
     const invited = linked();
     app.innerHTML = `<section class="party"><h1>BUFFER PARTY</h1>
-      <p class="partyLead">Name an answer and pass the flask before the buffer breaks. Last one standing wins.</p>
+      <p class="partyLead">Name an answer and pass the flask before the acid breaks the buffer. Last one standing wins.</p>
       <p class="partyNote" role="status">${escapeText(message)}</p>
       <div class="partyBox"><label>YOUR NAME<input id="partyName" autocomplete="nickname" placeholder="Name your diver" value="${escapeText(me.name)}"></label>
         <div class="buddies" role="group" aria-label="Pick a buddy">${buddyButtons()}</div></div>
@@ -231,7 +224,7 @@ export function mountParty({app, draw, read, save, tone, escapeText, tierNames, 
     if (screen !== 'game') {
       screen = 'game';
       app.innerHTML = `<section class="partyGame"><div class="partyTop"><span></span>${chatButton}<button class="chip" data-party="leave">LEAVE</button></div>
-        <div class="partyTable"><div class="middle"><article class="promptCard"></article><p class="partySay" role="status"></p></div><svg class="bench" aria-hidden="true"><path class="side"/><path class="top"/><path class="grain"/><path class="beam"/></svg><ul class="seats"></ul><div class="flask" hidden><i>${flaskArt}</i></div></div>
+        <div class="partyTable"><div class="middle"><article class="promptCard"></article><p class="partySay" role="status"></p></div><svg class="bench" aria-hidden="true"><path class="side"/><path class="top"/><path class="grain"/><path class="beam"/></svg><ul class="seats"></ul><div class="flask" hidden><i><canvas width="${FLASK_W}" height="${FLASK_H}" aria-hidden="true"></canvas></i></div></div>
         <div class="partyDock"></div></section>`;
       chat.place($('.partyGame'), true);
       scrollTo(0, 0);
@@ -331,6 +324,8 @@ export function mountParty({app, draw, read, save, tone, escapeText, tierNames, 
   const middle = id => { const box = $(`[data-seat="${id}"]`)?.getBoundingClientRect(); return box && [box.left + box.width / 2, box.top]; };
   function popped() {
     const at = middle(room.pop.id);
+    // The flask breaks where it stands, if this page saw who was holding it.
+    if (table?.holder === room.pop.id) brokeAt = performance.now();
     tone(room.pop.id === room.you ? 90 : 150);
     if (room.pop.id === room.you && $('.answer')) { $('.answer').value = ''; feedback(''); }
     if (!at) return;
@@ -361,7 +356,7 @@ export function mountParty({app, draw, read, save, tone, escapeText, tierNames, 
     const back = 1 / (1 + TILT), front = 1 / (1 - TILT), room4 = Math.max(60, h - top - sh * 1.12 - 28);
     const widest = (w - sw * 1.04) / 2 / 1.03, ry = Math.min(room4 / (back + front), widest * (wide ? .62 : 1)), rx = Math.min(widest, ry / .5);
     const spare = room4 - ry * (back + front), cy = top + sh * .52 + spare / 2 + ry * back, middle = box.querySelector('.middle');
-    table = {mark, box, cx: w / 2, cy, rx, ry, sh, half: wide ? card.offsetHeight / 2 + 8 : 16};
+    table = {mark, box, cx: w / 2, cy, rx, ry, sw, sh, top, half: wide ? card.offsetHeight / 2 + 8 : 16};
     middle.style.setProperty('--cy', cy - (wide ? 6 : 0) + 'px'); middle.style.setProperty('--wide', Math.min(430, rx * 1.05) + 'px');
     for (const entry of room.players) {
       const [x, y, scale] = project(table, angleOf(entry.id)), seat = box.querySelector(`[data-seat="${entry.id}"]`);
@@ -374,10 +369,40 @@ export function mountParty({app, draw, read, save, tone, escapeText, tierNames, 
     draw('grain', ring(table, .5) + 'Z' + ring(table, .25) + 'Z');
     table.fresh = true;
   }
-  // Slides the flask along the table to its holder and shows how long the turn has lasted: the flask swells
-  // and changes color, the screen's edge glows and the ticking speeds up. All of it follows the flask's
+  // Where the flask stands: as near its holder as it can be without covering a card or the prompt, a little
+  // smaller where there is no room. The acid bottle sticks out on one side (`flip` for the left).
+  function spot() {
+    const {cx, cy, rx, ry, sw, sh, half, top, box} = table, wide = box.classList.contains('wide'), angle = angleOf(room.holder), [hx, hy] = project(table, angle);
+    const text = wide ? Math.min(430, rx * 1.05) / 2 : 105;
+    const taken = [[cx - text, cy - half, cx + text, cy + half + (wide ? 34 : 14)], ...room.players.map(({id}) => {
+      const [x, y, scale] = project(table, angleOf(id)), near = .9 + (scale - .82) / .46 * .22;
+      // The holder's typing shows under the card.
+      return [x - sw * near / 2 - 5, y - sh * near / 2 - 5, x + sw * near / 2 + 5, y + sh * near / 2 + (id === room.holder && id !== room.you ? 30 : 5)];
+    })];
+    let best = null;
+    for (const size of [1, .85, .7, .55, .42]) {
+      const tall = Math.min(124, Math.max(80, ry * .66)) * size;
+      for (const flip of [hx > cx + 5, hx <= cx + 5]) for (let y = top + tall * 1.12; y < box.clientHeight; y += 6) for (let x = tall * .6; x < box.clientWidth - tall * .6; x += 6) {
+        const area = [x - tall * (flip ? .57 : .42), y - tall * 1.1, x + tall * (flip ? .42 : .57), y];
+        const covered = taken.reduce((sum, other) => sum + Math.max(0, Math.min(area[2], other[2]) - Math.max(area[0], other[0])) * Math.max(0, Math.min(area[3], other[3]) - Math.max(area[1], other[1])), 0);
+        const off = Math.hypot((x - cx) / rx, (y - cy) / ry) > .9 ? 40 : 0;
+        const cost = Math.hypot(x - hx, y - tall / 2 - hy) + covered * .4 + off + (1 - size) * 160;
+        if (!best || cost < best.cost) best = {x, y, tall, flip, cost};
+      }
+    }
+    return best ?? {x: cx, y: cy, tall: 40, flip: false};
+  }
+  // Slides the flask along the table to its holder and shows how long the turn has lasted: acid uses up the
+  // buffer and the color turns, the screen's edge glows and the ticking speeds up. All of it follows the flask's
   // age this turn, never its hidden timer.
   let nextTick = 0;
+  function paint() {
+    const flask = $('.flask');
+    if (!flask || flask.hidden || room?.phase !== 'play') return;
+    const now = performance.now(), since = (now - brokeAt) / BREAKING;
+    drawFlask(flask.querySelector('canvas').getContext('2d'), {turns: (room.checking ? room.age : now - litAt) / 1000 / room.settings.turn, time: now, moving: fxOn(),
+      flip: flask.dataset.flip === 'true', broken: room.holder == null && since < 1 ? since : null});
+  }
   function tick() {
     const flask = $('.flask');
     if (!flask || room?.phase !== 'play') return;
@@ -385,30 +410,28 @@ export function mountParty({app, draw, read, save, tone, escapeText, tierNames, 
     const game = $('.partyGame'), holding = room.holder != null && table;
     if (room.checking) litAt = performance.now() - room.age;
     const age = (performance.now() - litAt) / 1000, turns = age / room.settings.turn, heat = Math.min(1, Math.max(0, turns) / GAUGE_FULL);
-    flask.hidden = !holding;
+    const breaking = !holding && performance.now() - brokeAt < BREAKING;
+    flask.hidden = !holding && !breaking;
     game.classList.toggle('idle', !holding);
-    const [, stage] = stageAt(STAGES, turns), color = stageAt(INDICATOR, turns)[1];
-    game.dataset.stage = !holding || age < 0 ? 'idle' : stage;
+    const [, stage] = stageAt(STAGES, turns), color = indicator(breaking ? 2 : acidity(turns));
+    game.dataset.stage = breaking ? 'broken' : !holding || age < 0 ? 'idle' : stage;
     game.style.setProperty('--heat', holding ? heat.toFixed(3) : 0); game.style.setProperty('--shade', color);
     game.style.setProperty('--beat', Math.max(.22, 1.1 - heat * .9).toFixed(2) + 's');
-    if (!holding) { table && (table.holder = null); return; }
+    if (!holding) { if (!fxOn()) paint(); table && (table.holder = null); return; }
     const count = $('.count'), left = age < 0 ? String(Math.ceil(-age)) : '';
     if (count && count.textContent !== left) { count.textContent = left; if (left) tone(420); }
-    const angle = angleOf(room.holder), {cx, cy, rx, ry, sh, half} = table;
+    const angle = angleOf(room.holder), {cx, cy} = table;
     if (table.holder !== room.holder || table.fresh) {
       const moved = table.holder != null && table.holder !== room.holder;
       table.holder = room.holder; table.fresh = false;
-      // Between the middle and its holder's card, clear of the prompt.
-      const x = Math.cos(angle), y = Math.sin(angle), wide = $('.partyTable').classList.contains('wide'), full = Math.min(92, ry * .5);
-      const edge = project(table, angle)[1] - Math.sign(y) * sh * (y > 0 ? .58 : .5), low = cy + half + (wide ? 30 : 0);
-      const tall = y > .5 ? Math.max(34, Math.min(full, edge - 4 - low)) : full, out = y < 0 ? Math.min(cy - half - 4, edge + tall * .9) : edge - 4;
-      flask.style.left = cx + rx * .7 * x + 'px';
-      flask.style.top = (cy + tall / 2) * (1 - Math.abs(y)) + out * Math.abs(y) + 'px';
-      flask.style.setProperty('--tall', tall + 'px');
+      const {x, y, tall, flip} = spot();
+      flask.dataset.flip = flip;
+      flask.style.left = x + 'px'; flask.style.top = y + 'px'; flask.style.setProperty('--tall', tall + 'px');
       const [x1, y1] = project(table, angle - .2, .86), [x2, y2] = project(table, angle + .2, .86);
       $('.beam').setAttribute('d', `M${cx} ${cy}L${x1} ${y1}L${x2} ${y2}Z`);
       if (moved && fxOn()) flask.firstChild.animate([{translate: '0 0'}, {translate: '0 -34px', offset: .45}, {translate: '0 0'}], {duration: 420, easing: 'ease-in-out'});
     }
+    if (!fxOn()) paint();
     if (age < 0 || room.checking) return;
     const now = performance.now();
     if (now >= nextTick) {
@@ -423,6 +446,7 @@ export function mountParty({app, draw, read, save, tone, escapeText, tierNames, 
     if (room.age < 0 && performance.now() >= litAt) { room.age = 0; show(); } else tick();
     typed();
   }, 100);
+  const painting = setInterval(() => { if (screen === 'game' && room && fxOn()) paint(); }, 40);
 
   function feedback(html, miss) {
     const output = $('.guessFeedback');
@@ -512,7 +536,7 @@ export function mountParty({app, draw, read, save, tone, escapeText, tierNames, 
   }, until);
 
   // Takes the page away again, for the /dev page's other tools.
-  const close = () => { ending.abort(); clearTimeout(timer); clearInterval(beat); chat.stop(); code = null; room = null; screen = ''; };
+  const close = () => { ending.abort(); clearTimeout(timer); clearInterval(beat); clearInterval(painting); chat.stop(); code = null; room = null; screen = ''; };
   if (solo) { me.name ||= 'You'; enter({action: 'create'}); return close; }
   landing();
   // Back to the room this tab was in, unless its link names another one.
