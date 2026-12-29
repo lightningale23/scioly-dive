@@ -12,7 +12,9 @@ import {buddyNames, FUSE_MIN, FUSE_MAX} from './party-buddies.js';
 
 export const LAG = 1200;            // extra time on each turn's minimum, since players hear of it by polling
 export const METER = 600;           // points that earn a heart
-export const BREAK = 5000;          // pause after a pop, before the next prompt
+export const BREAK = 2500;          // pause after a pop, before the next prompt
+export const AGAIN = 1500;           // the shorter pause when the same prompt goes on
+export const SWITCH = 3000;          // time to read a prompt that follows an answer instead of a pop
 export const FIRST = 4000;          // time to read the first prompt
 export const MAX_PLAYERS = 10;
 export const PUBLIC_WAIT = 20000;   // a public room starts this long after its second player joins
@@ -80,11 +82,11 @@ export function leave(room, id, now) {
   const player = room.players.find(entry => entry.id === id);
   if (!player) return;
   if (room.phase === 'play') {
-    const next = after(room, id);
+    const next = after(room, id), holding = room.holder === id && !room.pop;
     player.hearts = 0;
     room.players = room.players.filter(entry => entry !== player);
     if (alive(room).length < 2) finish(room);
-    else if (room.holder === id) give(room, next, now);
+    else if (holding) pass(room, id, next, now);
   } else room.players = room.players.filter(entry => entry !== player);
   if (room.holder === id) room.holder = null;
   if (room.host === id) room.host = room.players[0]?.id ?? null;
@@ -109,6 +111,9 @@ export function toLobby(room, now) {
   for (const player of room.players) player.hearts = 0;
   if (room.open && room.players.length >= 2) room.startAt = now + PUBLIC_WAIT;
 }
+// The first pop on a prompt starts its last lap: everyone else still in takes one more turn on it, and only
+// then does a new prompt come. room.lap holds who has yet to take theirs (null before the first pop).
+const lapLeft = room => room.lap.filter(id => room.players.some(player => player.id === id && player.hearts > 0));
 // A fresh flask and a fresh prompt. Play begins at `at`; the timer runs from then. litAt is when the current
 // turn began: the page's gauge restarts from it on every pass, while popAt carries over.
 function light(room, holder, at, day, random) {
@@ -118,7 +123,12 @@ function light(room, holder, at, day, random) {
   if (!fresh.length) { room.asked = []; fresh = pool; }
   [room.event, room.prompt] = fresh[Math.floor(random() * fresh.length)];
   room.asked = [...room.asked, room.prompt].slice(-60);
-  Object.assign(room, {round: room.round + 1, used: [], last: null, hold: null, litAt: at, popAt: at + Math.max(FUSE_MIN + random() * (FUSE_MAX - FUSE_MIN), room.settings.turn * 1000 + LAG)});
+  Object.assign(room, {round: room.round + 1, used: [], lap: null, fresh: null});
+  fuse(room, holder, at, random);
+}
+// A fresh flask for the prompt in play.
+function fuse(room, holder, at, random) {
+  Object.assign(room, {last: null, hold: null, litAt: at, popAt: at + Math.max(FUSE_MIN + random() * (FUSE_MAX - FUSE_MIN), room.settings.turn * 1000 + LAG)});
   room.holder = holder; room.turn++; room.checks = 0;
 }
 // The next player still in, clockwise.
@@ -126,6 +136,16 @@ function after(room, id) {
   const at = room.players.findIndex(player => player.id === id), n = room.players.length;
   for (let i = 1; i < n; i++) { const player = room.players[(at + i) % n]; if (player.hearts > 0) return player.id; }
   return null;
+}
+// Hands the flask on from `id`; `next` is the player after them. When that ends the last lap, advance()
+// brings the new prompt, starting with `next`.
+function pass(room, id, next, now) {
+  if (room.lap) {
+    room.lap = lapLeft(room).filter(entry => entry !== id);
+    if (!room.lap.length) { room.fresh = next; room.holder = null; room.hold = null; return; }
+    next = room.lap[0];
+  }
+  give(room, next, now);
 }
 function give(room, id, now) {
   room.holder = id; room.turn++; room.checks = 0; room.hold = null; room.litAt = now;
@@ -166,11 +186,18 @@ export function advance(room, now, day, random = Math.random) {
       return changed;
     }
     if (room.phase !== 'play') return changed;
+    if (room.fresh) {
+      const {last} = room; // the answer that ended the lap still shows
+      light(room, room.players.some(player => player.id === room.fresh && player.hearts > 0) ? room.fresh : alive(room)[0].id, now + SWITCH, day, random);
+      room.last = last; changed = true;
+      continue;
+    }
     if (room.pop) {
       if (now < room.pop.until) return changed;
-      const next = room.pop.next;
+      const {next, done} = room.pop, lap = done ? [] : lapLeft(room);
       room.pop = null;
-      light(room, room.players.some(player => player.id === next && player.hearts > 0) ? next : alive(room)[0].id, now, day, random);
+      if (lap.length) { room.lap = lap; fuse(room, lap[0], now, random); }
+      else light(room, room.players.some(player => player.id === next && player.hearts > 0) ? next : alive(room)[0].id, now, day, random);
       changed = true;
       continue;
     }
@@ -186,9 +213,14 @@ export function advance(room, now, day, random = Math.random) {
     const next = after(room, room.holder);
     holder.hearts = away ? 0 : holder.hearts - 1;
     fill(room, holder);
+    const at = room.players.indexOf(holder);
+    room.lap = room.lap ? lapLeft(room).filter(id => id !== holder.id)
+      : [...room.players.slice(at + 1), ...room.players.slice(0, at)].filter(player => player.hearts > 0).map(player => player.id);
+    const done = !room.lap.length || alive(room).length < 2;
     const free = bankFor(room).filter(entry => entry.points < 100 && !room.used.includes(normalize(entry.canonical)));
-    const examples = Array.from({length: Math.min(3, free.length)}, () => free.splice(Math.floor(random() * free.length), 1)[0].canonical);
-    room.pop = {id: holder.id, out: holder.hearts < 1, away, examples, answered: room.used.length, until: now + BREAK, next};
+    // Unused answers are named only once nobody has to answer this prompt again.
+    const examples = !done ? [] : Array.from({length: Math.min(3, free.length)}, () => free.splice(Math.floor(random() * free.length), 1)[0].canonical);
+    room.pop = {id: holder.id, out: holder.hearts < 1, away, examples, done, answered: room.used.length, until: now + (done ? BREAK : AGAIN), next};
     if (alive(room).length < 2) finish(room);
   }
   return changed;
@@ -218,7 +250,7 @@ export function accept(room, {canonical, points, judged, fact}, now) {
   if (points > (player.best?.points ?? 0)) player.best = {answer: canonical, points};
   room.last = {id: player.id, answer: canonical, points, judged: Boolean(judged), heart: fill(room, player), ...(fact && {fact}), turn: room.turn};
   room.activeAt = now;
-  give(room, after(room, player.id), now);
+  pass(room, player.id, after(room, player.id), now);
 }
 // What one player's browser may know. The timer itself stays secret: only how long this turn has lasted is
 // sent. `draft` ({turn, text, at}) is what the holder is typing; it is kept apart from the room, so letters
@@ -232,8 +264,9 @@ export function view(room, id, now, draft) {
     ...(room.phase !== 'lobby' && {
       event: room.event, prompt: room.prompt, holder: room.pop || !playing ? null : room.holder, turn: room.turn, last: room.last,
       age: (room.hold ? room.hold.at : now) - room.litAt, checking: Boolean(room.hold), winner: room.winner ?? null, answered: room.used.length,
+      lap: room.lap?.length ?? null,
       draft: playing && !room.pop && draft?.turn === room.turn ? {text: draft.text, at: draft.at} : null,
-      pop: room.pop && {id: room.pop.id, out: room.pop.out, away: room.pop.away, examples: room.pop.examples, answered: room.pop.answered, round: room.round},
+      pop: room.pop && {id: room.pop.id, out: room.pop.out, away: room.pop.away, examples: room.pop.examples, done: room.pop.done, answered: room.pop.answered, round: room.round},
     }),
   };
 }

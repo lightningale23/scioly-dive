@@ -26,8 +26,8 @@ function project({cx, cy, rx, ry}, angle, reach = 1) {
   const near = Math.sin(angle) * reach, scale = 1 / (1 - TILT * near);
   return [cx + rx * Math.cos(angle) * reach * scale, cy + ry * near * scale, scale];
 }
-const ring = (view, reach, from = 0, turn = Math.PI * 2, drop = 0) => Array.from({length: 73}, (_, i) => {
-  const [x, y] = project(view, from + turn * i / 72, reach);
+const ring = (view, reach, drop = 0) => Array.from({length: 73}, (_, i) => {
+  const [x, y] = project(view, Math.PI * 2 * i / 72, reach);
   return (i ? 'L' : 'M') + x.toFixed(1) + ' ' + (y + drop).toFixed(1);
 }).join('');
 const settingLabels = {hearts: 'Hearts', turn: 'Shortest turn', size: 'Players', topic: 'Topic'};
@@ -40,9 +40,9 @@ const settingChoices = {
 const rules = ['Everyone gets the same prompt. When you hold the flask, type an answer and press Enter (Go on a phone) to pass it on.',
   'No repeats: an answer someone already gave this round won’t count.',
   'The flask settles each time it is passed, but how long it lasts changes from turn to turn. A hidden timer of 10 to 30 seconds carries over, and if it is nearly out, the next player still gets the shortest turn.',
-  'The ring around the table fills during your turn. Before the notch you are safe. Past it, the flask can pop at any moment.',
   'Everyone sees what the player with the flask is typing.',
   'Holding it when it pops costs a heart. Wrong answers only cost time.',
+  'After the first pop on a prompt, everyone else still in takes one more turn on it. Then a new prompt starts.',
   'Rarer answers score more, and every 600 points earns a heart. Each answer adds a section to your bar in its rarity’s color; a full bar is a heart.',
   'The last player with a heart wins.'];
 
@@ -213,7 +213,7 @@ export function mountParty({app, draw, read, save, tone, escapeText, tierNames, 
       screen = 'game';
       app.innerHTML = `<section class="partyGame"><div class="partyTop"><span></span><button class="chip" data-party="leave">LEAVE</button></div>
         <article class="promptCard"></article>
-        <div class="partyTable"><svg class="bench" aria-hidden="true"><path class="side"/><path class="top"/><path class="grain"/><path class="beam"/><path class="track"/><path class="notch"/><path class="gauge" pathLength="100"/></svg><ul class="seats"></ul><div class="flask" hidden><i>${flaskArt}</i></div></div>
+        <div class="partyTable"><svg class="bench" aria-hidden="true"><path class="side"/><path class="top"/><path class="grain"/><path class="beam"/></svg><ul class="seats"></ul><div class="flask" hidden><i>${flaskArt}</i></div></div>
         <p class="partySay" role="status"></p><p class="partyTyped" aria-hidden="true" hidden><b></b><span></span></p>
         <div class="partyDock"></div></section>`;
       scrollTo(0, 0);
@@ -230,7 +230,7 @@ export function mountParty({app, draw, read, save, tone, escapeText, tierNames, 
       }
     }
     const input = $('.answer'), waiting = room.age < 0;
-    $('.partyTop span').textContent = `ROUND ${room.round}`;
+    $('.partyTop span').textContent = `ROUND ${room.round}` + (room.lap ? ` · ${room.lap === 1 ? 'LAST TURN' : 'LAST ' + room.lap + ' TURNS'}` : '');
     put($('.promptCard'), `<p class="event">${eventEmoji[room.event] ?? ''} ${escapeText(room.event)}</p><h1>${escapeText(room.prompt)}</h1>`);
     if (seen.round !== room.round) {
       seen.round = room.round;
@@ -274,6 +274,7 @@ export function mountParty({app, draw, read, save, tone, escapeText, tierNames, 
     if (room.pop) {
       const you = room.pop.id === room.you, {examples} = room.pop;
       line = (room.pop.away ? nameOf(room.pop.id) + (you ? ' were' : ' was') + ' away too long' : 'POP! ' + nameOf(room.pop.id) + (room.pop.out ? (you ? ' are out' : ' is out') : (you ? ' lose' : ' loses') + ' a heart'))
+        + (room.pop.done ? '' : '<small>Same prompt for ' + (room.lap === 1 ? 'one more player' : room.lap + ' more players') + '</small>')
         + (examples.length ? '<small>Nobody said: ' + examples.map(escapeText).join(' · ') + '</small>' : '')
         // A Krillion's fun fact waits for the pause: longer text during play would shrink the table.
         + (room.last?.fact ? `<small>${escapeText(room.last.answer)}: ${escapeText(room.last.fact)}</small>` : '');
@@ -308,6 +309,7 @@ export function mountParty({app, draw, read, save, tone, escapeText, tierNames, 
   function popped() {
     const at = middle(room.pop.id);
     tone(room.pop.id === room.you ? 90 : 150);
+    if (room.pop.id === room.you && $('.answer')) { $('.answer').value = ''; feedback(''); }
     if (!at) return;
     burst(at[0], at[1], {colors: ['#ff4d5e', '#ffab3d', '#d8ecf7'], count: 60, power: 1.4, emoji: ['💥', '🧪']});
     if (room.pop.id === room.you) { flash('#ff4d5e'); shake(2); }
@@ -338,17 +340,14 @@ export function mountParty({app, draw, read, save, tone, escapeText, tierNames, 
       seat.style.left = x + 'px'; seat.style.top = y + 'px'; seat.style.zIndex = Math.round(y);
       seat.style.setProperty('--near', (.9 + (scale - back) / (front - back) * .22).toFixed(3));
     }
-    const draw = (name, path) => box.querySelector('.' + name).setAttribute('d', path), thick = Math.max(8, ry * .13), start = -Math.PI / 2;
-    draw('side', ring(table, .84, 0, Math.PI * 2, thick) + 'Z'); draw('top', ring(table, .84) + 'Z');
+    const draw = (name, path) => box.querySelector('.' + name).setAttribute('d', path), thick = Math.max(8, ry * .13);
+    draw('side', ring(table, .84, thick) + 'Z'); draw('top', ring(table, .84) + 'Z');
     draw('grain', ring(table, .5) + 'Z' + ring(table, .25) + 'Z');
-    draw('track', ring(table, .73) + 'Z'); draw('gauge', ring(table, .73, start));
-    const notch = start + Math.PI * 2 / GAUGE_FULL, [x1, y1] = project(table, notch, .65), [x2, y2] = project(table, notch, .81);
-    draw('notch', `M${x1} ${y1}L${x2} ${y2}`);
     table.fresh = true;
   }
-  // Slides the flask along the table to its holder and shows how long the turn has lasted: the flask swells, the ring
-  // around the table fills, the screen's edge glows and the ticking speeds up. All of it follows the flask's
-  // age this turn, never its hidden timer. The ring's notch marks the soonest it can pop.
+  // Slides the flask along the table to its holder and shows how long the turn has lasted: the flask swells
+  // and changes color, the screen's edge glows and the ticking speeds up. All of it follows the flask's
+  // age this turn, never its hidden timer.
   let nextTick = 0;
   function tick() {
     const flask = $('.flask');
@@ -375,7 +374,6 @@ export function mountParty({app, draw, read, save, tone, escapeText, tierNames, 
       $('.beam').setAttribute('d', `M${cx} ${cy}L${x1} ${y1}L${x2} ${y2}Z`);
       if (moved && fxOn()) flask.firstChild.animate([{translate: '0 0'}, {translate: '0 -34px', offset: .45}, {translate: '0 0'}], {duration: 420, easing: 'ease-in-out'});
     }
-    $('.gauge').style.strokeDasharray = heat * 100 + ' 200';
     if (age < 0 || room.checking) return;
     const now = performance.now();
     if (now >= nextTick) {

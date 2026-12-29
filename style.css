@@ -454,10 +454,7 @@ body.calm .diveScreen.playing .promptCard{animation:cardDive 3s both}body.calm.k
 .partyTable{position:relative;isolation:isolate;min-height:0;min-width:0}
 .bench{position:absolute;inset:0;width:100%;height:100%;overflow:visible;fill:none}
 .bench .side{fill:#0a1422;stroke:#22405c;stroke-width:2}.bench .top{fill:#16293f;stroke:#3f6d8c;stroke-width:2}.bench .grain{stroke:#23405a;stroke-width:1.5}
-.bench .beam{fill:var(--shade);opacity:.28}.idle .beam,.idle .gauge{opacity:0}
-.bench .track{stroke:#0a1626;stroke-width:12}.bench .gauge{stroke:var(--shade);stroke-width:12;stroke-dasharray:0 200;transition:stroke .3s}.bench .notch{stroke:#e8f1ff;stroke-width:3}
-.partyGame[data-stage=critical] .gauge{animation:gaugeBlink var(--beat,.3s) steps(2) infinite}
-@keyframes gaugeBlink{50%{opacity:.45}}
+.bench .beam{fill:var(--shade);opacity:.28}.idle .beam{opacity:0}
 .seats{list-style:none;margin:0;padding:0}
 .seat{position:absolute;width:118px;padding:4px 6px 7px;text-align:center;background:#0e192bf2;border:2px solid #2a4664;border-radius:6px;transform:translate(-50%,-50%) scale(var(--near,1));transition:border-color .2s,background .2s,left .4s,top .4s}
 .seat .face{display:block;font-size:32px;line-height:1.1}.seat b{display:block;font-weight:400;font-size:18px;line-height:1.1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -488,17 +485,17 @@ body.calm .diveScreen.playing .promptCard{animation:cardDive 3s both}body.calm.k
 body:has(.partyGame) header [data-panel=menu],body.keyboard:has(.partyGame) #tools{display:none}
 @media(max-width:600px){
  .party{padding:52px 12px 36px}.partyPair{grid-template-columns:1fr}.party .buddies{grid-template-columns:repeat(5,1fr)}.partySettings{grid-template-columns:1fr 1fr}
- .partyGame{padding-inline:10px}.seat{width:78px;padding:2px 3px 5px}.seat .face{font-size:25px}.seat b{font-size:16px}.seat .hearts{font-size:17px;min-height:17px}.bench .track,.bench .gauge{stroke-width:9}
+ .partyGame{padding-inline:10px}.seat{width:78px;padding:2px 3px 5px}.seat .face{font-size:25px}.seat b{font-size:16px}.seat .hearts{font-size:17px;min-height:17px}
  .partyScores{font-size:17px}
 }
 /* With a phone keyboard up: everything still fits in what is left of the screen. */
 body.keyboard:has(.partyGame){min-height:0;height:var(--visible,100svh);overflow:hidden}body.keyboard:has(.partyGame) main{min-height:0;height:100%}
 body.keyboard .partyGame{min-height:0;height:var(--visible,100svh);gap:4px;padding-top:6px;padding-bottom:6px;grid-template-rows:auto minmax(0,1fr) auto auto}
 body.keyboard .partyTop{display:none}body.keyboard .partyGame .promptCard{padding:3px 12px 5px}body.keyboard .partyGame .promptCard h1{font-size:19px;margin-top:0}
-body.keyboard .seat{width:72px;padding:0 3px 2px}body.keyboard .seat .face{font-size:18px}body.keyboard .seat b{font-size:14px;line-height:1}body.keyboard .seat .hearts{font-size:14px;min-height:13px}body.keyboard .seat .heartMeter{height:6px;margin-top:1px}body.keyboard .bench .track,body.keyboard .bench .gauge{stroke-width:7}
+body.keyboard .seat{width:72px;padding:0 3px 2px}body.keyboard .seat .face{font-size:18px}body.keyboard .seat b{font-size:14px;line-height:1}body.keyboard .seat .hearts{font-size:14px;min-height:13px}body.keyboard .seat .heartMeter{height:6px;margin-top:1px}
 body.keyboard :is(.partySay,.partyTyped){grid-row:3}body.keyboard .partyTyped{font-size:18px;line-height:18px}body.keyboard .partyTyped::after{height:14px;margin-top:2px}
 body.keyboard .partySay{min-height:20px;max-height:20px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:16px;line-height:20px}body.keyboard .partySay small{display:inline;margin-left:8px;font-size:16px}
-@media(prefers-reduced-motion:reduce){.partyTyped::after,.partyGame::before,.partyGame .gauge,.flask,.partyGame .flask svg,.seat,.seat .heartMeter i{animation:none!important;transition:none!important}}
-body.calm .partyTyped::after,body.calm .partyGame::before,body.calm .partyGame .gauge,body.calm .partyGame .flask svg{animation:none}
+@media(prefers-reduced-motion:reduce){.partyTyped::after,.partyGame::before,.flask,.partyGame .flask svg,.seat,.seat .heartMeter i{animation:none!important;transition:none!important}}
+body.calm .partyTyped::after,body.calm .partyGame::before,body.calm .partyGame .flask svg{animation:none}
 /* Beside the open DEV panel, a solo party moves over so none of the table is hidden. */
 @media(min-width:1000px){body:has(.devTools:not([hidden])) :is(.partyGame,.party){width:min(760px,calc(100% - 480px));margin-right:460px}}

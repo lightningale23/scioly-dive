@@ -39,19 +39,42 @@ test('the timer keeps running as the flask is passed, with a fair minimum turn',
   assert(slow.popAt >= party.FIRST + 12000);
 });
 
-test('a pop costs a heart, then a new prompt starts with the next player', () => {
-  const room = game(), loser = room.holder, prompt = room.prompt;
+test('after a pop everyone else still takes a turn on the prompt, then a new one starts', () => {
+  const room = game(), [a, b, c] = room.players.map(player => player.id), {prompt} = room, hearts = id => room.players.find(player => player.id === id).hearts;
+  assert.equal(room.holder, a);
   awake(room, room.popAt);
   assert(!party.advance(room, room.popAt - 1, DAY, half));
   assert(party.advance(room, room.popAt, DAY, half));
-  assert.equal(room.players.find(player => player.id === loser).hearts, 1);
-  assert.equal(room.pop.examples.length, 3);
-  assert(!party.canAnswer(room, loser, room.turn, room.popAt));
-  const {until, next} = room.pop;
-  party.advance(room, until, DAY, half);
-  assert.equal(room.pop, null);
-  assert.equal(room.holder, next);
+  assert.equal(hearts(a), 1);
+  assert.deepEqual([room.pop.done, room.pop.examples.length, party.view(room, a, 0).lap], [false, 0, 2]); // no spoilers yet
+  assert(!party.canAnswer(room, a, room.turn, room.popAt));
+  let now = room.pop.until;
+  party.advance(room, now, DAY, half);
+  assert.deepEqual([room.pop, room.holder, room.prompt, room.round], [null, b, prompt, 1]);
+  // Bo answers, then Cy pops too: the prompt is finished.
+  const said = free(room); party.accept(room, said, now + 100);
+  assert.deepEqual([room.holder, room.prompt], [c, prompt]);
+  now = room.popAt; awake(room, now); party.advance(room, now, DAY, half);
+  assert.deepEqual([hearts(c), room.pop.done, room.pop.examples.length], [1, true, 3]);
+  party.advance(room, room.pop.until, DAY, half);
+  assert.deepEqual([room.holder, room.round, room.lap], [a, 2, null]);
   assert.notEqual(room.prompt, prompt);
+});
+
+test('an answer or a leaver can end the last lap', () => {
+  for (const end of ['answer', 'leave']) {
+    const room = game(), [a, b, c] = room.players.map(player => player.id), {prompt} = room;
+    awake(room, room.popAt); party.advance(room, room.popAt, DAY, half);
+    const now = room.pop.until; party.advance(room, now, DAY, half);
+    party.accept(room, free(room), now);
+    assert.equal(room.holder, c);
+    if (end === 'answer') party.accept(room, free(room), now + 50); else party.leave(room, c, now + 50);
+    party.advance(room, now + 50, DAY, half);
+    assert.deepEqual([room.holder, room.round, room.litAt], [a, 2, now + 50 + party.SWITCH]);
+    assert.notEqual(room.prompt, prompt);
+    assert(room.last); // the answer that ended it still shows
+    assert(b);
+  }
 });
 
 test('the last player with a heart wins, and the room can play again', () => {

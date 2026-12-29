@@ -45,6 +45,7 @@ async function change(code, act) {
     const now = Date.now(), before = room.version;
     const moved = advance(room, now, today());
     const result = act(room, now) ?? {};
+    if (room.fresh) advance(room, now, today()); // an answer or a leaver ended the last lap: on to a new prompt
     if (!moved && result.skip) { remember(code, room, draft); return {room, draft, ...result}; }
     room.version = before + 1;
     const left = Math.ceil((room.activeAt - now) / 1000) + IDLE;

@@ -72,6 +72,7 @@ export function soloParty({day, bots = 4, skill = 'normal', now = Date.now, rand
     step();
     const reply = body.action === 'answer' ? answer(body) : null;
     if (!reply) acts[body.action]?.(body);
+    if (room.fresh) advance(room, now(), day, random);
     if (body.action !== 'state') version++;
     return reply ? {...reply, room: shown()} : shown();
   }
@@ -81,7 +82,7 @@ export function soloParty({day, bots = 4, skill = 'normal', now = Date.now, rand
   const controls = {
     unstable: () => age(room.settings.turn), critical: () => age(room.settings.turn * CRITICAL),
     pop() { frozen = false; room.litAt = Math.min(room.litAt, now()); room.popAt = now(); },
-    mine() { if (mine()?.hearts > 0) { room.holder = me; room.turn++; room.checks = 0; room.litAt = Math.max(room.litAt, now()); room.popAt = Math.max(room.popAt, room.litAt + 8000); } },
+    mine() { if (mine()?.hearts > 0) { if (room.lap && !room.lap.includes(me)) room.lap.unshift(me); room.holder = me; room.turn++; room.checks = 0; room.litAt = Math.max(room.litAt, now()); room.popAt = Math.max(room.popAt, room.litAt + 8000); } },
     heart() { if (mine()?.hearts > 0) mine().hearts++; },
     // Leaves one bot on its last heart, holding a flask that pops now.
     win() { for (const player of alive(room)) if (player.id !== me) player.hearts = 0; const [bot] = room.players.filter(player => player.id !== me); if (mine()?.hearts > 0 && bot) { bot.hearts = 1; room.holder = bot.id; room.turn++; controls.pop(); } },

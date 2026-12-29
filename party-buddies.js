@@ -4,7 +4,7 @@ export const buddies = [['🧪', 'Beaker'], ['🔭', 'Scope'], ['🧬', 'Helix']
   ['💎', 'Crystal'], ['🛰️', 'Orbiter'], ['🪂', 'Chute'], ['⚙️', 'Gear'], ['🌿', 'Fern']];
 export const buddyNames = buddies.map(([, name]) => name);
 // A fresh flask lasts between these many milliseconds. The page shows them as "can't pop yet" and "any second".
-// The gauge on the page, in shortest turns: nobody's flask can pop before 1, and CRITICAL and full are
+// How worked up the flask looks, in shortest turns: nobody's flask can pop before 1, and CRITICAL and full are
 // only for show.
 export const CRITICAL = 1.75, GAUGE_FULL = 2.5;
 export const FUSE_MIN = 10000, FUSE_MAX = 30000;
