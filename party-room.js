@@ -8,10 +8,9 @@ import {normalize} from './matching.js';
 import {questions} from './answer-bank.js';
 import {featuredDailies, pausedEvents} from './features.js';
 import {eventCategories} from './daily-balance.js';
-import {buddyNames, FUSE_MIN, FUSE_MAX} from './party-buddies.js';
+import {buddyNames, FUSE_MIN, FUSE_MAX, METER} from './party-buddies.js';
 
 export const LAG = 1200;            // extra time on each turn's minimum, since players hear of it by polling
-export const METER = 600;           // points that earn a heart
 export const BREAK = 2000;          // pause after a pop, before the next prompt
 export const PROMPT_TIME = 60000;    // a prompt nobody pops on ends with the first answer after this long
 export const AGAIN = 1500;           // the shorter pause when the same prompt goes on

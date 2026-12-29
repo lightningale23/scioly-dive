@@ -7,4 +7,6 @@ export const buddyNames = buddies.map(([, name]) => name);
 // How worked up the flask looks, in shortest turns: nobody's flask can pop before 1, and CRITICAL and full are
 // only for show.
 export const CRITICAL = 1.75, GAUGE_FULL = 2.5;
+// The points that earn a heart.
+export const METER = 300;
 export const FUSE_MIN = 10000, FUSE_MAX = 30000;

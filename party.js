@@ -2,7 +2,7 @@
 // The rules live on the server (party-room.js, api/party.js); this file draws the room it sends about once
 // a second and posts what the player does. The flask's timer is never sent, so nothing here knows when it
 // will pop: the acid in the flask (party-flask.js) only shows how long this turn has lasted.
-import {buddies, CRITICAL, GAUGE_FULL} from './party-buddies.js';
+import {buddies, CRITICAL, GAUGE_FULL, METER} from './party-buddies.js';
 import {bubbles, burst, floatText, flash, fxOn, rain, shake} from './fx.js';
 import {acidity, BREAKING, drawFlask, FLASK_H, FLASK_W, indicator} from './party-flask.js';
 import {partyChat} from './party-chat.js';
@@ -38,7 +38,7 @@ const rules = ['Everyone gets the same prompt. When you hold the flask, type an 
   'Holding it when it pops costs a heart. Wrong answers only cost time.',
   'After the first pop on a prompt, everyone else still in takes one more turn on it. Then a new prompt starts. If nobody pops for a minute, the next answer brings a new prompt.',
   'Every new prompt starts with a 3-second pause to read it.',
-  'Rarer answers score more, and every 600 points earns a heart. Each answer adds a section to your bar in its rarity’s color; a full bar is a heart.',
+  `Rarer answers score more, and every ${METER} points earns a heart. Each answer adds a section to your bar in its rarity’s color; a full bar is a heart.`,
   'The last player with a heart wins.',
   'Press / to chat with the room, or use the chat button. Everyone in the room sees your name and messages.'];
 
@@ -285,13 +285,13 @@ export function mountParty({app, draw, read, save, tone, escapeText, tierNames, 
       element.querySelector('.manage').hidden = room.host !== room.you || entry.id === room.you || Boolean(ending);
       // One section per answer, in its rarity's color, with a thin gap after each.
       let from = 0;
-      const stops = entry.bar.map(([points, size]) => { const start = from, end = from += size / 6, gap = end - Math.min(.9, size / 24); return `${tierColors[points]} ${start}% ${gap}%,#0e192b ${gap}% ${end}%`; });
+      const stops = entry.bar.map(([points, size]) => { const start = from, end = from += size / METER * 100, gap = end - Math.min(.9, size / METER * 25); return `${tierColors[points]} ${start}% ${gap}%,#0e192b ${gap}% ${end}%`; });
       // Under each card: that player's latest answer on this prompt, or the one that has just ended the last.
       const said = entry.said ?? (room.last?.id === entry.id ? room.last : null);
       put(element.querySelector('.said'), said ? escapeText(said.answer) : '');
       element.style.setProperty('--ink', tierColors[said?.points] ?? 'inherit');
       element.querySelector('.hearts').classList.toggle('many', entry.hearts > 4);
-      element.style.setProperty('--full', entry.meter / 6 + '%');
+      element.style.setProperty('--full', entry.meter / METER * 100 + '%');
       element.style.setProperty('--bar', stops.length ? `linear-gradient(90deg,${stops.join()})` : 'none');
     }
   }
