@@ -532,6 +532,15 @@ body.keyboard .partySay{font-size:17px}body.keyboard .partySay small{font-size:1
 body:has(.devTools:not([hidden])) .partyChat.float:not(.open){display:none}
 @media(max-width:600px){.partyTop .chatButton{display:none}.partyDock .chatButton{display:inline-block}}
 body.keyboard .partyChat.float.open .chatLog{height:calc(var(--visible,400px)*.55 - 110px)}
+/* The end of a game: the prompt makes way for the winner, and the results fade in after the table. */
+.partyGame .promptCard{transition:opacity .4s}.partyGame.crowned .promptCard{opacity:0}
+.crowned .middle .partySay,.crowned .wide .middle .partySay{top:var(--cy,50%);transform:translate(-50%,-50%);width:max-content;max-width:min(460px,86%);font-size:clamp(36px,8vw,58px);line-height:1;color:#ffe588;animation:crownIn .5s cubic-bezier(.2,1.6,.4,1) backwards}.crowned .wide .middle .partySay{top:50%;max-width:100%}.crowned .partySay b{font-weight:400}
+.seat.winner{z-index:950!important;border-color:#ffe588;background:#22334a;box-shadow:0 0 0 3px #ffe588,0 0 34px #ffe588;scale:1.12;transition:scale .5s cubic-bezier(.2,1.6,.4,1),border-color .2s,background .2s}
+.partyGame>:not(.partyChat){transition:opacity .35s}.partyGame.leaving>:not(.partyChat){opacity:0}
+.party.arriving>*{animation:arriveUp .45s ease-out backwards}.party.arriving>:nth-child(2){animation-delay:.1s}.party.arriving>:nth-child(4){animation-delay:.2s}.party.arriving>:nth-child(n+5){animation-delay:.35s}
+@keyframes crownIn{from{opacity:0;scale:.5}}@keyframes arriveUp{from{opacity:0;translate:0 18px}}
+body.calm :is(.partySay,.party.arriving>*){animation:none!important}body.calm .seat.winner{transition:none}
+@media(prefers-reduced-motion:reduce){.partySay,.party.arriving>*{animation:none!important}}
 @media(prefers-reduced-motion:reduce){.seat .typing::after,.partyGame::before,.flask,.partyGame .flask canvas,.seat,.seat .heartMeter i{animation:none!important;transition:none!important}}
 body.calm .seat .typing::after,body.calm .partyGame::before,body.calm .partyGame .flask canvas{animation:none}
 /* Beside the open DEV panel, a solo party moves over so none of the table is hidden. */

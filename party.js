@@ -44,12 +44,12 @@ const rules = ['Everyone gets the same prompt. When you hold the flask, type an 
 
 export function mountParty({app, draw, read, save, tone, escapeText, tierNames, tierColors, eventEmoji, chip, link, solo}) {
   // `solo` (party-solo.js, from the /dev page) stands in for the server: no seat to keep and no link to share.
-  const ending = new AbortController(), until = {signal: ending.signal};
+  const closing = new AbortController(), until = {signal: closing.signal};
   const me = {name: '', buddy: Math.floor(Math.random() * buddies.length), ...read('party', {})};
   if (!buddies[me.buddy]) me.buddy = 0;
   // The seat is kept per tab, so a reload returns to the same room.
   const seat = solo ? null : (() => { try { return JSON.parse(sessionStorage.getItem('scioly-party-seat')); } catch { return null; } })();
-  let code = null, key = seat?.key ?? crypto.randomUUID(), room = null, seen = {}, timer = null, asking = false, busy = false, failures = 0, litAt = 0, brokeAt = -BREAKING, screen = '', sent = {}, typing = {};
+  let code = null, key = seat?.key ?? crypto.randomUUID(), room = null, seen = {}, timer = null, asking = false, busy = false, failures = 0, litAt = 0, brokeAt = -BREAKING, ending = null, screen = '', sent = {}, typing = {};
   const chat = partyChat({
     toAnswer: () => $('.answer')?.focus({preventScroll: true}),
     async send(text) {
@@ -220,7 +220,7 @@ export function mountParty({app, draw, read, save, tone, escapeText, tierNames, 
   // ---- Game ----
   const chatButton = '<button type="button" class="chip chatButton" data-party="chat" title="Press / to chat">CHAT</button>';
   function game() {
-    const mine = player(room.you), playing = mine.hearts > 0, dockKind = playing ? 'answer' : 'watch';
+    const mine = player(room.you), ended = room.phase === 'over', playing = mine.hearts > 0 && !ended, dockKind = ended ? 'ended' : playing ? 'answer' : 'watch';
     if (screen !== 'game') {
       screen = 'game';
       app.innerHTML = `<section class="partyGame"><div class="partyTop"><span></span>${chatButton}<button class="chip" data-party="leave">LEAVE</button></div>
@@ -233,8 +233,10 @@ export function mountParty({app, draw, read, save, tone, escapeText, tierNames, 
     const dock = $('.partyDock');
     if (dock.kind !== dockKind) {
       dock.kind = dockKind;
+      // Keeps its height at the end, so the table doesn't move while the last flask breaks.
+      dock.style.minHeight = ended ? dock.offsetHeight + 'px' : '';
       dock.innerHTML = playing ? `<form class="answerDock"><output class="guessFeedback" aria-live="polite"></output><div class="inputMeter"><input class="answer" maxlength="80" aria-label="Your answer" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" enterkeyhint="go"></div>${chatButton}</form>`
-        : `<p class="partyWatch">${mine.answers || room.pop?.id === room.you || room.round > 1 ? 'You’re out. Watch how it ends!' : 'Watching this game. You’re in the next one.'} ${chatButton}</p>`;
+        : `<p class="partyWatch">${ended ? 'That’s the game!' : mine.answers || room.pop?.id === room.you || room.round > 1 ? 'You’re out. Watch how it ends!' : 'Watching this game. You’re in the next one.'} ${chatButton}</p>`;
       chat.take([], room.you);
       if (playing) {
         $('.answerDock').onsubmit = event => { event.preventDefault(); submit(); };
@@ -255,7 +257,7 @@ export function mountParty({app, draw, read, save, tone, escapeText, tierNames, 
     chat.turn(holding && !waiting);
     if (holding && !waiting && seen.turn !== room.turn) { seen.turn = room.turn; feedback(''); tone(660); }
     speak();
-    const pop = room.pop && room.pop.round + ':' + room.pop.id;
+    const pop = popKey();
     if (pop && seen.pop !== pop) popped();
     seen.pop = pop ?? seen.pop;
     const last = room.last && room.round + ':' + room.last.turn;
@@ -272,7 +274,7 @@ export function mountParty({app, draw, read, save, tone, escapeText, tierNames, 
     layout();
     for (const entry of room.players) {
       const element = list.querySelector(`[data-seat="${entry.id}"]`), out = entry.hearts < 1;
-      element.className = 'seat' + (entry.id === room.you ? ' you' : '') + (entry.id === room.holder ? ' turn' : '') + (out ? ' out' : '') + (entry.away ? ' away' : '');
+      element.className = 'seat' + (entry.id === room.you ? ' you' : '') + (entry.id === room.holder ? ' turn' : '') + (out ? ' out' : '') + (entry.away ? ' away' : '') + (ending?.crowned && entry.id === room.winner ? ' winner' : '');
       put(element.querySelector('.hearts'), out ? 'OUT' : `<span aria-hidden="true">${'♥'.repeat(entry.hearts)}</span><span class="srOnly">${entry.hearts} ${entry.hearts === 1 ? "heart" : "hearts"}</span>`);
       // One section per answer, in its rarity's color, with a thin gap after each.
       let from = 0;
@@ -289,7 +291,11 @@ export function mountParty({app, draw, read, save, tone, escapeText, tierNames, 
   const nameOf = id => id === room.you ? 'You' : escapeText(brief(player(id)?.name ?? 'Someone'));
   function speak() {
     let line;
-    if (room.pop) {
+    if (ending?.crowned) {
+      const winner = player(room.winner);
+      line = `<b>${room.winner === room.you ? 'YOU WIN!' : winner ? escapeText(brief(winner.name)) + ' WINS!' : 'GAME OVER'}</b>`;
+    } else if (ending && !ending.popped) line = 'Nobody else is left in the game';
+    else if (room.pop) {
       const you = room.pop.id === room.you, {examples} = room.pop;
       line = (room.pop.away ? nameOf(room.pop.id) + (you ? ' were' : ' was') + ' away too long' : 'POP! ' + nameOf(room.pop.id) + (room.pop.out ? (you ? ' are out' : ' is out') : (you ? ' lose' : ' loses') + ' a heart'))
         + (room.pop.done ? '' : '<small>Same prompt for ' + (room.lap === 1 ? 'one more player' : room.lap + ' more players') + '</small>')
@@ -302,7 +308,7 @@ export function mountParty({app, draw, read, save, tone, escapeText, tierNames, 
       if (room.last?.heart) line += `<small>${nameOf(room.last.id)} earned a heart!</small>`;
     }
     put($('.partySay'), line);
-    $('.partySay').classList.toggle('pop', Boolean(room.pop));
+    $('.partySay').classList.toggle('pop', Boolean(room.pop) && !ending?.crowned && ending?.popped !== false);
   }
   // What the holder is typing shows under their card. It arrives a few letters at a time, so this types
   // them out in between.
@@ -323,6 +329,7 @@ export function mountParty({app, draw, read, save, tone, escapeText, tierNames, 
     }
   }
   const middle = id => { const box = $(`[data-seat="${id}"]`)?.getBoundingClientRect(); return box && [box.left + box.width / 2, box.top]; };
+  const popKey = () => room.pop && [room.pop.round, room.pop.id, room.pop.out].join(':');
   function popped() {
     const at = middle(room.pop.id);
     // The flask breaks where it stands, if this page saw who was holding it.
@@ -393,43 +400,46 @@ export function mountParty({app, draw, read, save, tone, escapeText, tierNames, 
     }
     return best ?? {x: cx, y: cy, tall: 40, flip: false};
   }
+  // The light on the table, pointing at a player.
+  function beam(id) {
+    const angle = angleOf(id), [x1, y1] = project(table, angle - .2, .86), [x2, y2] = project(table, angle + .2, .86);
+    $('.beam').setAttribute('d', `M${table.cx} ${table.cy}L${x1} ${y1}L${x2} ${y2}Z`);
+  }
   // Slides the flask along the table to its holder and shows how long the turn has lasted: acid uses up the
   // buffer and the color turns, the screen's edge glows and the ticking speeds up. All of it follows the flask's
   // age this turn, never its hidden timer.
   let nextTick = 0;
   function paint() {
     const flask = $('.flask');
-    if (!flask || flask.hidden || room?.phase !== 'play') return;
+    if (!flask || flask.hidden || room?.phase !== 'play' && !ending) return;
     const now = performance.now(), since = (now - brokeAt) / BREAKING;
     drawFlask(flask.querySelector('canvas').getContext('2d'), {turns: (room.checking ? room.age : now - litAt) / 1000 / room.settings.turn, time: now, moving: fxOn(),
       flip: flask.dataset.flip === 'true', broken: room.holder == null && since < 1 ? since : null});
   }
   function tick() {
     const flask = $('.flask');
-    if (!flask || room?.phase !== 'play') return;
+    if (!flask || room?.phase !== 'play' && !ending) return;
     layout();
     const game = $('.partyGame'), holding = room.holder != null && table;
     if (room.checking) litAt = performance.now() - room.age;
     const age = (performance.now() - litAt) / 1000, turns = age / room.settings.turn, heat = Math.min(1, Math.max(0, turns) / GAUGE_FULL);
     const breaking = !holding && performance.now() - brokeAt < BREAKING;
     flask.hidden = !holding && !breaking;
-    game.classList.toggle('idle', !holding);
-    const [, stage] = stageAt(STAGES, turns), color = indicator(breaking ? 2 : acidity(turns));
+    game.classList.toggle('idle', !holding && !ending?.crowned);
+    const [, stage] = stageAt(STAGES, turns), color = ending?.crowned ? '#ffe588' : indicator(breaking ? 2 : acidity(turns));
     game.dataset.stage = breaking ? 'broken' : !holding || age < 0 ? 'idle' : stage;
-    game.style.setProperty('--heat', holding ? heat.toFixed(3) : 0); game.style.setProperty('--shade', color);
+    game.style.setProperty('--heat', holding ? heat.toFixed(3) : ending?.crowned && room.winner === room.you ? .45 : 0); game.style.setProperty('--shade', color);
     game.style.setProperty('--beat', Math.max(.22, 1.1 - heat * .9).toFixed(2) + 's');
     if (!holding) { if (!fxOn()) paint(); table && (table.holder = null); return; }
     const count = $('.count'), left = age < 0 ? String(Math.ceil(-age)) : '';
     if (count && count.textContent !== left) { count.textContent = left; if (left) tone(420); }
-    const angle = angleOf(room.holder), {cx, cy} = table;
     if (table.holder !== room.holder || table.fresh) {
       const moved = table.holder != null && table.holder !== room.holder;
       table.holder = room.holder; table.fresh = false;
       const {x, y, tall, flip} = spot();
       flask.dataset.flip = flip;
       flask.style.left = x + 'px'; flask.style.top = y + 'px'; flask.style.setProperty('--tall', tall + 'px');
-      const [x1, y1] = project(table, angle - .2, .86), [x2, y2] = project(table, angle + .2, .86);
-      $('.beam').setAttribute('d', `M${cx} ${cy}L${x1} ${y1}L${x2} ${y2}Z`);
+      beam(room.holder);
       if (moved && fxOn()) flask.firstChild.animate([{translate: '0 0'}, {translate: '0 -34px', offset: .45}, {translate: '0 0'}], {duration: 420, easing: 'ease-in-out'});
     }
     if (!fxOn()) paint();
@@ -444,7 +454,8 @@ export function mountParty({app, draw, read, save, tone, escapeText, tierNames, 
   const beat = setInterval(() => {
     if (screen !== 'game' || !room) return;
     // The first turn begins between polls.
-    if (room.age < 0 && performance.now() >= litAt) { room.age = 0; show(); } else tick();
+    if (ending) finale();
+    else if (room.age < 0 && performance.now() >= litAt) { room.age = 0; show(); } else tick();
     typed();
   }, 100);
   const painting = setInterval(() => { if (screen === 'game' && room && fxOn()) paint(); }, 40);
@@ -475,17 +486,40 @@ export function mountParty({app, draw, read, save, tone, escapeText, tierNames, 
     input.focus({preventScroll: true});
   }
 
+  // ---- The end of a game ----
+  // The table stays up a few seconds: the last flask breaks, then the light turns to the winner, then it all
+  // fades into the results. Only a page that was showing the game plays it.
+  const LAST_POP = 2400, CROWN = 2800, FADE = 350;
+  function finale() {
+    const now = performance.now();
+    if (!ending) {
+      const popped = Boolean(room.pop) && seen.pop !== popKey();
+      ending = {popped, crownAt: now + (popped ? LAST_POP : 1200)};
+    }
+    const crowns = !ending.crowned && now >= ending.crownAt;
+    if (crowns) ending.crowned = true;
+    if (now >= ending.crownAt + CROWN + (fxOn() ? FADE : 0)) { ending = null; return over(true); }
+    game();
+    $('.partyGame').classList.toggle('crowned', Boolean(ending.crowned));
+    $('.partyGame').classList.toggle('leaving', now >= ending.crownAt + CROWN);
+    if (!crowns) return;
+    const won = room.winner === room.you, at = middle(room.winner);
+    tone(won ? 760 : 520);
+    if (!at) return;
+    if (table) beam(room.winner);
+    burst(at[0], at[1] + 20, {count: won ? 60 : 30, power: won ? 1.4 : 1, emoji: ['🏅', '🧪', eventEmoji[room.event] ?? '⚛️']});
+    if (won) rain(['🏅', '🧪', '⚛️'], 22);
+  }
+
   // ---- Result ----
-  function over() {
+  function over(arriving = false) {
     const winner = player(room.winner), won = room.winner === room.you, caller = room.open || room.host === room.you;
     if (screen !== 'over') {
       screen = 'over';
       if (document.activeElement?.matches('.answer')) document.activeElement.blur();
-      app.innerHTML = '<section class="party"><h1></h1><p class="partyLead"></p><p class="partyNote" role="status"></p><div class="partyBox partyTableBox"></div><div id="partyAgain"></div><div class="chatSlot"></div><div class="partyFoot"><button class="chip" data-party="leave">LEAVE ROOM</button></div></section>';
+      app.innerHTML = '<section class="party' + (arriving ? ' arriving' : '') + '"><h1></h1><p class="partyLead"></p><p class="partyNote" role="status"></p><div class="partyBox partyTableBox"></div><div id="partyAgain"></div><div class="chatSlot"></div><div class="partyFoot"><button class="chip" data-party="leave">LEAVE ROOM</button></div></section>';
       chat.place($('.chatSlot'), false);
       scrollTo(0, 0);
-      tone(won ? 760 : 300);
-      if (won && fxOn()) { burst(innerWidth / 2, innerHeight * .25, {count: 60, power: 1.4, emoji: ['🧪', '🏅', eventEmoji[room.event]]}); rain(['🏅', '🧪', '⚛️'], 22); }
       draw();
     }
     put($('.party h1'), won ? 'YOU WIN!' : winner ? escapeText(brief(winner.name)) + ' WINS' : 'GAME OVER');
@@ -496,8 +530,10 @@ export function mountParty({app, draw, read, save, tone, escapeText, tierNames, 
     put($('#partyAgain'), caller ? '<button class="partyButton main" data-party="again">PLAY AGAIN</button>' : `<p class="partyLead">Waiting for ${escapeText(brief(player(room.host)?.name ?? 'the host'))} to start another.</p>`);
   }
   function show() {
+    if (room.phase !== 'over') ending = null;
     if (room.phase === 'lobby') { seen = {}; lobby(); }
     else if (room.phase === 'play') game();
+    else if (screen === 'game') finale();
     else over();
   }
 
@@ -537,7 +573,7 @@ export function mountParty({app, draw, read, save, tone, escapeText, tierNames, 
   }, until);
 
   // Takes the page away again, for the /dev page's other tools.
-  const close = () => { ending.abort(); clearTimeout(timer); clearInterval(beat); clearInterval(painting); chat.stop(); code = null; room = null; screen = ''; };
+  const close = () => { closing.abort(); clearTimeout(timer); clearInterval(beat); clearInterval(painting); chat.stop(); code = null; room = null; screen = ''; };
   if (solo) { me.name ||= 'You'; enter({action: 'create'}); return close; }
   landing();
   // Back to the room this tab was in, unless its link names another one.
