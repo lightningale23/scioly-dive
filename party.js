@@ -37,7 +37,7 @@ const rules = ['Everyone gets the same prompt. When you hold the flask, type an 
   'No repeats: an answer someone already gave this round won’t count.',
   'The flask holds a bicarbonate buffer, and acid keeps dripping in. Each H⁺ uses up one blue HCO₃⁻ and fizzes off as CO₂. With none left, the pH crashes and it can break at any moment.',
   'A right answer pours in base: OH⁻ turns the CO₂ back into HCO₃⁻, and the mended buffer goes to the next player.',
-  'Everyone shares one hidden timer of 10 to 30 seconds. It keeps running as the flask is passed, and starts over after a pop or with a new prompt. If it is nearly out, the next player still gets the shortest turn, usually 8 seconds.',
+  'Everyone shares one hidden timer of 10 to 30 seconds. It keeps running as the flask is passed, and starts over after a pop or with a new prompt. If it is nearly out, the next player still gets the shortest turn, usually 8 seconds. No turn lasts more than 8 seconds longer than that.',
   'Everyone sees what the player with the flask is typing.',
   'Holding it when it pops costs a heart. Wrong answers only cost time.',
   'After the first pop on a prompt, everyone else still in takes one more turn on it. Then a new prompt starts. If nobody pops for a minute, the next answer brings a new prompt.',

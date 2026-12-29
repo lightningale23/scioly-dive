@@ -156,8 +156,15 @@ function light(room, holder, at, day, random) {
 // A fresh flask for the prompt in play.
 // Whoever gets it first can't lose it before FUSE_MIN; fuseAt is when it was lit.
 function fuse(room, holder, at, random) {
-  Object.assign(room, {last: null, hold: null, litAt: at, fuseAt: at, popAt: at + Math.max(FUSE_MIN + random() * (FUSE_MAX - FUSE_MIN), room.settings.turn * 1000 + LAG)});
+  Object.assign(room, {last: null, hold: null, litAt: at, fuseAt: at, fuseEnd: at + Math.max(FUSE_MIN + random() * (FUSE_MAX - FUSE_MIN), room.settings.turn * 1000 + LAG)});
+  cap(room, random);
   room.holder = holder; room.turn++; room.checks = 0;
+}
+// Nobody holds the flask for the shared timer's full 30 seconds: a turn ends at the latest 4 to 8 seconds after the
+// shortest one (12 to 16 for the usual 8). Drawn anew each turn, so the end can't be counted down to.
+// fuseEnd is the shared timer, which goes on for the next player; popAt is when this turn pops.
+function cap(room, random) {
+  room.popAt = Math.min(room.fuseEnd, room.litAt + Math.max(FUSE_MIN, (room.settings.turn + 4) * 1000) + random() * (room.settings.turn < 6 ? 3000 : 4000));
 }
 // The next player still in, clockwise.
 function after(room, id) {
@@ -167,19 +174,20 @@ function after(room, id) {
 }
 // Hands the flask on from `id`; `next` is the player after them. When that ends the last lap, advance()
 // brings the new prompt, starting with `next`.
-function pass(room, id, next, now) {
+function pass(room, id, next, now, random) {
   if (!room.lap && now - room.promptAt >= PROMPT_TIME) room.lap = [id]; // time's up, but never in the middle of a turn
   if (room.lap) {
     room.lap = lapLeft(room).filter(entry => entry !== id);
     if (!room.lap.length) { room.fresh = next; room.holder = null; room.hold = null; return; }
     next = room.lap[0];
   }
-  give(room, next, now);
+  give(room, next, now, random);
 }
-function give(room, id, now) {
+function give(room, id, now, random = Math.random) {
   room.holder = id; room.turn++; room.checks = 0; room.hold = null; room.litAt = now;
   // As in Bomb Party: the next player inherits the time left, or the shortest turn if less than that is left.
-  room.popAt = Math.max(room.popAt, now + room.settings.turn * 1000 + LAG);
+  room.fuseEnd = Math.max(room.fuseEnd ?? room.popAt, now + room.settings.turn * 1000 + LAG);
+  cap(room, random);
 }
 // How long this turn is safe: until its shortest turn has passed and the flask is FUSE_MIN old, less LAG so the
 // buffer always looks critical a moment before it can pop. Worked out from what everyone has seen, never from
@@ -267,12 +275,12 @@ export function release(room, now) {
   if (!room.hold) return;
   // The turn's age skips the pause too, so the gauge on the page stays true.
   const paused = Math.min(now, room.hold.until) - room.hold.at;
-  room.popAt += paused; room.litAt += paused; room.fuseAt += paused; room.promptAt += paused;
+  room.popAt += paused; room.litAt += paused; room.fuseAt += paused; room.fuseEnd = (room.fuseEnd ?? room.popAt - paused) + paused; room.promptAt += paused;
   room.hold = null;
 }
 export const isUsed = (room, name) => room.used.includes(normalize(name));
 // An accepted answer: points toward a heart, and the flask moves on.
-export function accept(room, {canonical, points, judged, fact}, now) {
+export function accept(room, {canonical, points, judged, fact}, now, random) {
   const player = room.players.find(entry => entry.id === room.holder);
   room.used.push(normalize(canonical));
   player.seen = now;
@@ -285,7 +293,7 @@ export function accept(room, {canonical, points, judged, fact}, now) {
   if (points > (player.best?.points ?? 0)) player.best = {answer: canonical, points};
   room.last = {id: player.id, answer: canonical, points, judged: Boolean(judged), heart: fill(room, player), ...(fact && {fact}), turn: room.turn};
   room.activeAt = now;
-  pass(room, player.id, after(room, player.id), now);
+  pass(room, player.id, after(room, player.id), now, random);
 }
 // What one player's browser may know. The timer itself stays secret: only how long this turn has lasted and
 // how long it is sure to be safe are sent. `draft` ({turn, text, at}) is what the holder is typing; it is kept apart from the room, so letters

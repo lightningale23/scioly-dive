@@ -20,7 +20,7 @@ export function soloParty({day, bots = 4, skill = 'normal', now = Date.now, rand
     const at = now(), passed = at - last;
     last = at;
     awake(at);
-    if (frozen && room.phase === 'play' && !room.pop && at > room.litAt) { room.litAt += passed; room.fuseAt += passed; room.promptAt += passed; room.popAt += passed; if (plan) { plan.from += passed; plan.at += passed; } }
+    if (frozen && room.phase === 'play' && !room.pop && at > room.litAt) { room.litAt += passed; room.fuseAt += passed; room.fuseEnd += passed; room.promptAt += passed; room.popAt += passed; if (plan) { plan.from += passed; plan.at += passed; } }
     if (advance(room, at, day, random)) version++;
     if (echo && at >= echo.at) { say(room, echo.id, echo.text, at); echo = null; version++; }
     if (room.phase !== 'play' || room.pop || room.holder === me) { plan = null; return; }

@@ -31,14 +31,16 @@ test('party prompts never spoil the live Daily or one planned for the next two w
 
 test('the timer keeps running as the flask is passed, with a fair minimum turn', () => {
   const room = game(), first = room.holder, popAt = room.popAt;
-  assert.equal(popAt, party.FIRST + 20000);
+  assert.equal(room.fuseEnd, party.FIRST + 20000);
+  assert.equal(popAt, party.FIRST + 14000); // nobody holds it that long
   assert(!party.canAnswer(room, first, room.turn, party.FIRST - 1));
   assert(party.canAnswer(room, first, room.turn, party.FIRST));
-  party.accept(room, free(room), party.FIRST + 1000);
+  party.accept(room, free(room), party.FIRST + 1000, half);
   assert.equal(party.view(room, 1, party.FIRST + 1500).age, 500); // the page's flask starts over
-  assert.equal(room.popAt, popAt); // plenty left: unchanged
+  assert.equal(room.fuseEnd, party.FIRST + 20000); // the shared timer goes on
+  assert.equal(room.popAt, party.FIRST + 15000);
   assert.notEqual(room.holder, first);
-  party.accept(room, free(room), popAt - 1000);
+  party.accept(room, free(room), popAt - 1000, half);
   assert.equal(room.popAt, popAt - 1000 + 8000 + party.LAG); // nearly out: topped up to the shortest turn
   const slow = game(undefined, {turn: 12});
   assert(slow.popAt >= party.FIRST + 12000);
@@ -153,7 +155,7 @@ test('leaving hands the flask on, and an absent player is out when their turn co
 test('a player’s view hides the timer, the answers used and the keys', () => {
   const room = game(); party.accept(room, free(room), 5000);
   const sent = JSON.stringify(party.view(room, 1, 5000));
-  for (const secret of ['popAt', 'used', '"key"', 'k0', 'litAt', String(room.popAt)]) assert(!sent.includes(secret), secret);
+  for (const secret of ['popAt', 'used', '"key"', 'k0', 'litAt', 'fuseEnd', 'fuseAt', String(room.popAt)]) assert(!sent.includes(secret), secret);
 });
 
 test('players go by the name they typed, however long, in public rooms too', () => {
@@ -329,17 +331,20 @@ test('the flask always looks critical before it can pop, and starts every turn c
   for (const turn of [5, 8, 12]) for (let run = 0; run < 60; run++) {
     let now = 0, seed = run;
     const random = () => { const x = Math.sin(++seed * 91.7 + run) * 43758.5; return x - Math.floor(x); }, room = game(undefined, {turn});
-    room.popAt = room.litAt + Math.max(10000 + random() * 20000, turn * 1000 + party.LAG);
+    room.fuseEnd = room.litAt + Math.max(10000 + random() * 20000, turn * 1000 + party.LAG);
+    room.popAt = Math.min(room.popAt, room.fuseEnd);
     const strain = at => { const seen = party.view(room, 1, at); return strainAt(seen.age, seen.ready); };
     for (let step = 0; step < 12 && room.phase === 'play'; step++) {
       now = room.litAt;
       assert.equal(strain(now), 0);
       assert(room.popAt - now >= turn * 1000);
+      assert(room.popAt - now <= Math.max(13000, (turn + 8) * 1000));
+      assert(room.popAt <= room.fuseEnd);
       assert(strain(room.popAt - 1000) >= 1, `turn ${turn}: ${strain(room.popAt - 1000)}`);
       assert(party.view(room, 1, now).ready <= Math.max(turn * 1000, 10000)); // and never later than it must be
       const at = now + 500 + random() * 9000;
       awake(room, at);
-      if (at < room.popAt) party.accept(room, free(room), at);
+      if (at < room.popAt) party.accept(room, free(room), at, random);
       else { party.advance(room, room.popAt, DAY, random); if (room.pop) party.advance(room, room.pop.until, DAY, random); }
       if (room.fresh) party.advance(room, at, DAY, random);
     }
