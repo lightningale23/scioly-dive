@@ -4,6 +4,7 @@ import handler from '../api/party.js';
 import {featuredDailies} from '../features.js';
 import {swap, today} from '../dive-storage.js';
 import * as party from '../party-room.js';
+import {maskContacts, maskName, maskWords} from '../party-words.js';
 
 const DAY = 20816, half = () => 0.5;
 function game(names = ['Ada', 'Bo', 'Cy'], settings) {
@@ -58,6 +59,16 @@ test('after a pop everyone else still takes a turn on the prompt, then a new one
   assert.deepEqual([hearts(c), room.pop.done, room.pop.examples.length], [1, true, 3]);
   party.advance(room, room.pop.until, DAY, half);
   assert.deepEqual([room.holder, room.round, room.lap], [a, 2, null]);
+  assert.notEqual(room.prompt, prompt);
+});
+
+test('a prompt nobody pops on changes once everyone has answered it three times', () => {
+  const room = game(), {prompt} = room, first = room.holder, now = party.FIRST;
+  for (let i = 0; i < 9; i++) {
+    assert.deepEqual([room.prompt, room.round], [prompt, 1]);
+    party.accept(room, free(room), now + i); party.advance(room, now + i, DAY, half);
+  }
+  assert.deepEqual([room.holder, room.round, room.given], [first, 2, {}]);
   assert.notEqual(room.prompt, prompt);
 });
 
@@ -135,9 +146,10 @@ test('a player’s view hides the timer, the answers used and the keys', () => {
   for (const secret of ['popAt', 'used', '"key"', 'k0', 'litAt', String(room.popAt)]) assert(!sent.includes(secret), secret);
 });
 
-test('strangers in public rooms see buddy names only', () => {
-  const room = party.newRoom('BCDF', true, {}, 0);
-  assert.equal(party.join(room, {key: 'a', name: 'My Real Name', buddy: 2}, 0).name, 'Helix 1');
+test('players go by the name they typed, however long, in public rooms too', () => {
+  const room = party.newRoom('BCDF', true, {}, 0), long = 'The Very Long Name of a Thermodynamics Team Captain';
+  assert.equal(party.join(room, {key: 'a', name: long, buddy: 2}, 0).name, long);
+  assert.equal(party.join(room, {key: 'b', name: ' ', buddy: 2}, 0).name, 'Helix 2');
 });
 
 test('someone who closed the page leaves a public lobby, and the next player hosts', () => {
@@ -197,6 +209,26 @@ test('quick play fills a waiting public room, and a removed player stays out', a
   await call(11, {action: 'remove', code: one.code, id: two.you});
   assert.equal((await call(12, {action: 'state', code: one.code})).gone, true);
   assert.equal((await call(12, {action: 'join', code: one.code})).code, 403);
+});
+
+test('the word filter masks slurs but not science', () => {
+  for (const text of ['flame retardant', 'rapeseed oil', 'dyke swarm', 'anal canal', 'sex chromosome', 'shiitake', 'Scunthorpe', 'arsenic', 'titration']) assert.equal(maskWords(text), text);
+  assert(!maskWords('well fuck this').includes('fuck')); assert(!maskWords('kys').includes('kys'));
+  assert(maskName('penis').includes('*'));
+  assert.equal(maskContacts('see www.example.com or a.b@c.org, 408-555-0100 x'), 'see [hidden] or [hidden] [hidden] x');
+  assert.equal(maskContacts('pH 7.4 at 298.15 K, 6.022e23'), 'pH 7.4 at 298.15 K, 6.022e23');
+});
+
+test('chat reaches the room once, is filtered, and slows down floods', async () => {
+  const {code} = await call(21, {action: 'create', open: true, name: 'Ada'});
+  await call(22, {action: 'join', code, name: 'Bo'});
+  assert.deepEqual((await call(21, {action: 'say', code, text: ' hi, call 408-555-0100 '})).chat.map(({id, name, text}) => [id, name, text]), [[1, 'Ada', 'hi, call [hidden]']]);
+  assert.equal((await call(22, {action: 'state', code})).chat.length, 1);
+  assert.equal((await call(22, {action: 'state', code, heard: 1})).chat.length, 0);
+  assert.equal((await call(29, {action: 'say', code, text: 'not in the room'})).gone, true);
+  for (let i = 0; i < 3; i++) assert.equal((await call(21, {action: 'say', code, text: 'again'})).refused, undefined);
+  assert.equal((await call(21, {action: 'say', code, text: 'again'})).refused, 'slow');
+  assert.equal((await call(22, {action: 'say', code, text: 'me too'})).refused, undefined);
 });
 
 test('swap saves only over the version it was read at', async () => {

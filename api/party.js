@@ -11,7 +11,8 @@ import {isClosedList} from '../catalog-data/closed-lists.js';
 import {partyOpen} from '../features.js';
 import {data, hash, swap, today} from '../dive-storage.js';
 import {judgeAnswer, judgeConfigured, judgmentKey, ruling} from '../judge.js';
-import {accept, advance, bankFor, canAnswer, cleanDraft, cleanSettings, isUsed, join, leave, newRoom, pause, release, remove, start, toLobby, view, HOLD} from '../party-room.js';
+import {maskContacts, maskName, maskWords} from '../party-words.js';
+import {accept, advance, bankFor, canAnswer, cleanDraft, cleanName, cleanSettings, isUsed, join, leave, newRoom, pause, release, remove, say, start, toLobby, view, HOLD} from '../party-room.js';
 
 const READ_FOR = 500, IDLE = 1800, LIST_FOR = 300000, SEEN_EVERY = 15000, AI_PER_TURN = 2;
 const dailyRooms = Number(process.env.PARTY_DAILY_ROOMS || 40), judgeLimit = Number(process.env.PARTY_JUDGE_LIMIT || 120);
@@ -170,7 +171,11 @@ async function answer(code, key, {answer, turn}) {
 }
 
 export default async function handler(req, res) {
+  let heard = 0;
   const reply = (code, value) => {
+    // Only the chat messages this page hasn't had yet.
+    const room = value.room ?? value;
+    if (room.chat) room.chat = room.chat.filter(message => message.id > heard);
     res.statusCode = code;
     res.setHeader('Content-Type', 'application/json');
     res.setHeader('Cache-Control', 'no-store');
@@ -183,6 +188,8 @@ export default async function handler(req, res) {
     let body = req.body;
     if (typeof body === 'string') body = JSON.parse(body);
     if (!body || typeof body !== 'object') return reply(400, {error: 'Invalid request'});
+    heard = Number(body.heard) || 0;
+    if (body.name) body.name = maskName(cleanName(body.name));
     const {action} = body, code = String(body.code ?? '').toUpperCase();
     if (action === 'list') {
       if (Date.now() - listed.at > 5000) listed = {rooms: (await readList()).rooms, at: Date.now()};
@@ -223,7 +230,7 @@ export default async function handler(req, res) {
       }
       // The holder's own polls carry what they have typed so far, for the others to see.
       if (me && typeof body.draft === 'string' && canAnswer(room, me.id, body.turn, now)) {
-        draft = {turn: room.turn, text: cleanDraft(body.draft), at: now};
+        draft = {turn: room.turn, text: maskWords(cleanDraft(body.draft)), at: now};
         await data('SET', draftKey(code), JSON.stringify(draft), 'EX', 60);
         const kept = recent.get(code);
         if (kept) kept.draft = draft;
@@ -236,7 +243,13 @@ export default async function handler(req, res) {
       if (!me) return reply(200, {gone: true});
       return reply(200, {status: done.status, suggestion: done.suggestion, room: view(done.room, me.id, Date.now(), done.draft)});
     }
+    let refused;
     const acts = {
+      say: (room, me, now) => {
+        const text = maskWords(cleanDraft(body.text, 200).trim());
+        refused = say(room, me.id, room.open ? maskContacts(text) : text, now);
+        return refused ? {skip: true} : {};
+      },
       leave: (room, me, now) => leave(room, me.id, now),
       start: (room, me, now) => { if (room.phase === 'lobby' && room.host === me.id) start(room, now, today()); },
       // In a public room anyone can call the next game, since the host is a stranger who may be gone.
@@ -249,9 +262,9 @@ export default async function handler(req, res) {
       remove: (room, me, now) => { if (room.phase !== 'play' && room.host === me.id && body.id !== me.id) remove(room, body.id, now); },
     };
     if (!Object.hasOwn(acts, action)) return reply(400, {error: 'Invalid request'});
-    const done = await change(code, (room, now) => { const me = mine(room); if (!me) return {skip: true}; me.seen = now; acts[action](room, me, now); });
+    const done = await change(code, (room, now) => { const me = mine(room); if (!me) return {skip: true}; me.seen = now; return acts[action](room, me, now); });
     const me = mine(done?.room);
-    return reply(200, me ? view(done.room, me.id, Date.now(), done.draft) : {gone: true});
+    return reply(200, me ? {...view(done.room, me.id, Date.now(), done.draft), ...(refused && {refused})} : {gone: true});
   } catch (error) {
     if (error instanceof Refusal) return reply(error.code, {error: error.message});
     console.error('Buffer Party failed:', error.message);

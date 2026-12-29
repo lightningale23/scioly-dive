@@ -13,6 +13,7 @@ import {buddyNames, FUSE_MIN, FUSE_MAX} from './party-buddies.js';
 export const LAG = 1200;            // extra time on each turn's minimum, since players hear of it by polling
 export const METER = 600;           // points that earn a heart
 export const BREAK = 2500;          // pause after a pop, before the next prompt
+export const LAPS = 3;               // a prompt nobody pops on ends once everyone in has answered it this often
 export const AGAIN = 1500;           // the shorter pause when the same prompt goes on
 export const SWITCH = 3000;          // time to read a prompt that follows an answer instead of a pop
 export const FIRST = 4000;          // time to read the first prompt
@@ -21,6 +22,7 @@ export const PUBLIC_WAIT = 20000;   // a public room starts this long after its 
 export const LOBBY_AWAY = 300000;   // no word for this long: dropped from the lobby (long enough to send a link)
 export const PUBLIC_AWAY = 40000;   // sooner in a public one, so strangers never wait on someone who left
 export const GAME_AWAY = 45000;     // no word for this long: out when their turn comes
+export const NAME_MAX = 200, CHAT_KEPT = 30, CHAT_MOST = 300; // messages kept, and allowed in one room
 export const HOLD = 9000;           // longest the timer stops for one AI check
 export const TOPICS = ['All events', ...Object.keys(eventCategories)];
 export const defaults = {hearts: 2, turn: 8, size: 8, topic: TOPICS[0]};
@@ -29,8 +31,10 @@ export function cleanSettings(settings, base = defaults) {
   return Object.fromEntries(Object.keys(defaults).map(key => [key, choices[key].includes(settings?.[key]) ? settings[key] : base[key]]));
 }
 // What the holder has typed so far, as the others may see it.
-export const cleanDraft = text => String(text ?? '').normalize('NFKC').replace(/[\p{C}\p{Zl}\p{Zp}]/gu, '').slice(0, 80);
-export const cleanName = name => String(name ?? '').normalize('NFKC').replace(/[\p{C}\p{Zl}\p{Zp}]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 14);
+export const cleanDraft = (text, most = 80) => String(text ?? '').normalize('NFKC').replace(/[\p{C}\p{Zl}\p{Zp}]/gu, '').replace(/(\p{M}{2})\p{M}+/gu, '$1').slice(0, most);
+export const cleanName = name => String(name ?? '').normalize('NFKC').replace(/[\p{C}\p{Zl}\p{Zp}]/gu, '').replace(/\s+/g, ' ')
+  // Stacked accents could spill over the page. NAME_MAX is only a safety stop: every poll sends the names.
+  .replace(/(\p{M}{2})\p{M}+/gu, '$1').trim().slice(0, NAME_MAX);
 
 // Prompts come only from Dailies already played, and never from today's or one pinned for the next two
 // weeks, so a party can't spoil a Daily or use up the never-seen prompts each new one needs.
@@ -61,14 +65,24 @@ export function join(room, {key, name, buddy}, now) {
   if (room.players.length >= room.settings.size) return null;
   const id = room.nextId++;
   buddy = Number.isInteger(buddy) && buddyNames[buddy] ? buddy : 0;
-  // Public rooms are open to strangers, so nobody's own words show there: players go by their buddy's name.
-  const shown = (!room.open && cleanName(name)) || buddyNames[buddy] + ' ' + id;
+  const shown = cleanName(name) || buddyNames[buddy] + ' ' + id;
   const player = {id, key, name: shown, buddy, hearts: 0, meter: 0, points: 0, answers: 0, seen: now};
   room.players.push(player);
   room.host ??= id;
   room.activeAt = now;
   if (room.open && room.phase === 'lobby' && room.players.length >= 2) room.startAt = Math.max(room.startAt ?? now + PUBLIC_WAIT, now + 8000);
   return player;
+}
+// Adds a chat message, already filtered. Returns why not, if it wasn't added.
+export function say(room, id, text, now) {
+  const player = room.players.find(entry => entry.id === id), chat = room.chat ?? [];
+  if (!player || !text) return 'empty';
+  if ((room.said ?? 0) >= CHAT_MOST) return 'full';
+  if (chat.filter(message => message.from === id && now - message.at < 8000).length >= 4) return 'slow';
+  room.said = (room.said ?? 0) + 1;
+  room.chat = [...chat, {id: room.said, from: id, name: player.name, text, at: now}].slice(-CHAT_KEPT);
+  room.activeAt = now;
+  return null;
 }
 // The host takes someone out; their key can't come back to this room.
 export function remove(room, id, now) {
@@ -123,7 +137,7 @@ function light(room, holder, at, day, random) {
   if (!fresh.length) { room.asked = []; fresh = pool; }
   [room.event, room.prompt] = fresh[Math.floor(random() * fresh.length)];
   room.asked = [...room.asked, room.prompt].slice(-60);
-  Object.assign(room, {round: room.round + 1, used: [], lap: null, fresh: null});
+  Object.assign(room, {round: room.round + 1, used: [], given: {}, lap: null, fresh: null});
   fuse(room, holder, at, random);
 }
 // A fresh flask for the prompt in play.
@@ -140,6 +154,8 @@ function after(room, id) {
 // Hands the flask on from `id`; `next` is the player after them. When that ends the last lap, advance()
 // brings the new prompt, starting with `next`.
 function pass(room, id, next, now) {
+  // given: how many answers each player has had accepted on this prompt.
+  if (!room.lap && alive(room).every(player => (room.given?.[player.id] ?? 0) >= LAPS)) room.lap = [id];
   if (room.lap) {
     room.lap = lapLeft(room).filter(entry => entry !== id);
     if (!room.lap.length) { room.fresh = next; room.holder = null; room.hold = null; return; }
@@ -243,6 +259,7 @@ export function accept(room, {canonical, points, judged, fact}, now) {
   room.used.push(normalize(canonical));
   player.seen = now;
   player.points += points; player.answers++;
+  room.given = {...room.given, [player.id]: (room.given?.[player.id] ?? 0) + 1};
   // Someone who can't hold another heart keeps a full meter, so only what fits is added.
   const most = Math.max(4, room.settings.hearts), size = player.hearts < most ? points : Math.min(points, METER - player.meter);
   player.meter += size;
@@ -261,6 +278,7 @@ export function view(room, id, now, draft) {
     v: room.version, code: room.code, open: room.open, settings: room.settings, phase: room.phase, you: id, host: room.host, now, round: room.round,
     startsIn: room.startAt ? Math.max(0, room.startAt - now) : null,
     players: room.players.map(({id, name, buddy, hearts, meter, bar, points, answers, best, seen}) => ({id, name, buddy, hearts, meter, bar: bar ?? [], points, answers, best: best ?? null, away: now - seen > GAME_AWAY})),
+    chat: (room.chat ?? []).map(({id, from, name, text}) => ({id, from, name, text})),
     ...(room.phase !== 'lobby' && {
       event: room.event, prompt: room.prompt, holder: room.pop || !playing ? null : room.holder, turn: room.turn, last: room.last,
       age: (room.hold ? room.hold.at : now) - room.litAt, checking: Boolean(room.hold), winner: room.winner ?? null, answered: room.used.length,

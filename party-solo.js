@@ -2,7 +2,7 @@
 // but the room lives in this browser and bots fill the other seats, so it costs no storage and no AI checks.
 // `post` answers the page's requests the way api/party.js does; `control` is what the DEV tab's buttons do.
 import {matchAnswer} from './matching.js';
-import {accept, advance, alive, bankFor, canAnswer, cleanSettings, isUsed, join, newRoom, remove, start, toLobby, view} from './party-room.js';
+import {cleanDraft, say, accept, advance, alive, bankFor, canAnswer, cleanSettings, isUsed, join, newRoom, remove, start, toLobby, view} from './party-room.js';
 import {buddyNames, CRITICAL} from './party-buddies.js';
 
 // How often each kind of bot fails to answer and lets the flask run.
@@ -10,7 +10,7 @@ export const BOT_MISSES = {sharp: 0, normal: .15, shaky: .5, silent: 1};
 
 export function soloParty({day, bots = 4, skill = 'normal', now = Date.now, random = Math.random, run = true}) {
   const room = newRoom('TEST', false, {size: 10}, now());
-  let me = null, plan = null, draft = null, frozen = null, version = 1, last = now(), loop = null;
+  let me = null, plan = null, draft = null, echo = null, frozen = null, version = 1, last = now(), loop = null;
   const awake = at => { for (const player of room.players) player.seen = at; };
   const shown = () => ({...view(room, me, now(), draft), v: version, solo: true});
   const mine = () => room.players.find(player => player.id === me);
@@ -22,6 +22,7 @@ export function soloParty({day, bots = 4, skill = 'normal', now = Date.now, rand
     awake(at);
     if (frozen && room.phase === 'play' && !room.pop && at > room.litAt) { room.litAt += passed; room.popAt += passed; if (plan) { plan.from += passed; plan.at += passed; } }
     if (advance(room, at, day, random)) version++;
+    if (echo && at >= echo.at) { say(room, echo.id, echo.text, at); echo = null; version++; }
     if (room.phase !== 'play' || room.pop || room.holder === me) { plan = null; return; }
     if (plan?.turn !== room.turn) {
       // Bots name listed answers, never the Krillion.
@@ -60,6 +61,13 @@ export function soloParty({day, bots = 4, skill = 'normal', now = Date.now, rand
       start(room, at, day, random);
     },
     state() {},
+    // A bot answers now and then, so there is a chat to look at.
+    say({text}) {
+      const at = now(), others = room.players.filter(player => player.id !== me), lines = ['beep boop', 'good luck!', 'my circuits are warming up', 'nice one', 'who brought the flask?'];
+      const refused = say(room, me, cleanDraft(text, 200).trim(), at);
+      if (!refused && others.length) echo ??= {at: at + 1500, id: others[Math.floor(random() * others.length)].id, text: lines[Math.floor(random() * lines.length)]};
+      return refused && {refused};
+    },
     start() { if (room.phase === 'lobby') start(room, now(), day, random); },
     again() { if (room.phase === 'over') toLobby(room, now()); },
     settings({settings}) {
@@ -71,10 +79,10 @@ export function soloParty({day, bots = 4, skill = 'normal', now = Date.now, rand
   async function post(body) {
     step();
     const reply = body.action === 'answer' ? answer(body) : null;
-    if (!reply) acts[body.action]?.(body);
+    const more = reply ? null : acts[body.action]?.(body);
     if (room.fresh) advance(room, now(), day, random);
     if (body.action !== 'state') version++;
-    return reply ? {...reply, room: shown()} : shown();
+    return reply ? {...reply, room: shown()} : {...shown(), ...more};
   }
 
   // Makes this turn look `seconds` old, with at least six more to watch it.

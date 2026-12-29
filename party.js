@@ -4,6 +4,7 @@
 // will pop: the flask's color and size only show how long this turn has lasted.
 import {buddies, CRITICAL, GAUGE_FULL} from './party-buddies.js';
 import {bubbles, burst, floatText, flash, fxOn, rain, shake} from './fx.js';
+import {partyChat} from './party-chat.js';
 import {eventCategories} from './daily-balance.js';
 
 // The flask, drawn from pixels: g is glass, w is the liquid, o a bubble in it.
@@ -42,9 +43,10 @@ const rules = ['Everyone gets the same prompt. When you hold the flask, type an 
   'The flask settles each time it is passed, but how long it lasts changes from turn to turn. A hidden timer of 10 to 30 seconds carries over, and if it is nearly out, the next player still gets the shortest turn.',
   'Everyone sees what the player with the flask is typing.',
   'Holding it when it pops costs a heart. Wrong answers only cost time.',
-  'After the first pop on a prompt, everyone else still in takes one more turn on it. Then a new prompt starts.',
+  'After the first pop on a prompt, everyone else still in takes one more turn on it. Then a new prompt starts. If nobody pops, it changes once everyone has answered it 3 times.',
   'Rarer answers score more, and every 600 points earns a heart. Each answer adds a section to your bar in its rarity’s color; a full bar is a heart.',
-  'The last player with a heart wins.'];
+  'The last player with a heart wins.',
+  'Press / to chat with the room, or use the chat button. Everyone in the room sees your name and messages.'];
 
 export function mountParty({app, draw, read, save, tone, escapeText, tierNames, tierColors, eventEmoji, chip, link, solo}) {
   // `solo` (party-solo.js, from the /dev page) stands in for the server: no seat to keep and no link to share.
@@ -54,6 +56,20 @@ export function mountParty({app, draw, read, save, tone, escapeText, tierNames, 
   // The seat is kept per tab, so a reload returns to the same room.
   const seat = solo ? null : (() => { try { return JSON.parse(sessionStorage.getItem('scioly-party-seat')); } catch { return null; } })();
   let code = null, key = seat?.key ?? crypto.randomUUID(), room = null, seen = {}, timer = null, asking = false, busy = false, failures = 0, litAt = 0, screen = '', sent = {}, typing = {};
+  const chat = partyChat({
+    toAnswer: () => $('.answer')?.focus({preventScroll: true}),
+    async send(text) {
+      if (!code) return 'You’re not in a room.';
+      try {
+        const next = await post({action: 'say', text});
+        take(next);
+        clearTimeout(timer); wait();
+        return {slow: 'Too fast! Wait a few seconds.', full: 'This room’s chat is full.'}[next.refused] ?? null;
+      } catch (error) { return error.message; }
+    },
+  });
+  // Names can be any length, so lines of text show a shortened one.
+  const brief = name => { const letters = [...name]; return letters.length > 22 ? letters.slice(0, 21).join('') + '…' : name; };
   const keep = () => { if (solo) return; try { code ? sessionStorage.setItem('scioly-party-seat', JSON.stringify({code, key})) : sessionStorage.removeItem('scioly-party-seat'); } catch {} };
   const linked = () => solo ? undefined : /^#([a-z]{4})$/i.exec(location.hash)?.[1].toUpperCase();
   const $ = selector => app.querySelector(selector);
@@ -63,7 +79,7 @@ export function mountParty({app, draw, read, save, tone, escapeText, tierNames, 
   async function post(body) {
     if (solo) return solo.post(body);
     const response = await fetch('/api/party', {method: 'POST', headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({key, code, ...body}), signal: AbortSignal.timeout(18000)});
+      body: JSON.stringify({key, code, heard: chat.last(), ...body}), signal: AbortSignal.timeout(18000)});
     const result = await response.json().catch(() => ({}));
     if (!response.ok) throw Object.assign(new Error(result.error || 'The party server did not answer. Try again.'), {status: response.status});
     return result;
@@ -71,7 +87,7 @@ export function mountParty({app, draw, read, save, tone, escapeText, tierNames, 
   function wait() {
     clearTimeout(timer);
     if (!code) return;
-    const pace = solo ? 200 : document.hidden ? 6000 : failures ? Math.min(8000, 1000 * 2 ** failures) : room?.phase === 'play' ? 800 : 2200;
+    const pace = solo ? 200 : document.hidden ? 6000 : failures ? Math.min(8000, 1000 * 2 ** failures) : room?.phase === 'play' ? 800 : chat.recent() ? 1000 : 2200;
     timer = setTimeout(poll, pace);
   }
   async function poll() {
@@ -101,6 +117,7 @@ export function mountParty({app, draw, read, save, tone, escapeText, tierNames, 
     litAt = performance.now() - (next.age ?? 0);
     if (!solo && linked() !== code) history.replaceState(null, '', '#' + code);
     keep(); show();
+    chat.take(next.chat, next.you);
   }
   // Dropped from the room: a phone that slept through the lobby takes its seat again; otherwise it's over.
   async function lost() {
@@ -131,20 +148,19 @@ export function mountParty({app, draw, read, save, tone, escapeText, tierNames, 
   // ---- Landing ----
   const buddyButtons = () => buddies.map(([face, name], i) => `<button type="button" data-buddy="${i}" aria-pressed="${i === me.buddy}"><span aria-hidden="true">${face}</span>${name}</button>`).join('');
   function landing(message = '') {
-    screen = 'landing';
+    screen = 'landing'; chat.reset();
     const invited = linked();
     app.innerHTML = `<section class="party"><h1>BUFFER PARTY</h1>
       <p class="partyLead">Name an answer and pass the flask before the buffer breaks. Last one standing wins.</p>
       <p class="partyNote" role="status">${escapeText(message)}</p>
-      <div class="partyBox"><label>YOUR NAME<input id="partyName" maxlength="14" autocomplete="nickname" placeholder="Name your diver" value="${escapeText(me.name)}"></label>
+      <div class="partyBox"><label>YOUR NAME<input id="partyName" autocomplete="nickname" placeholder="Name your diver" value="${escapeText(me.name)}"></label>
         <div class="buddies" role="group" aria-label="Pick a buddy">${buddyButtons()}</div></div>
       <div class="partyPair">
         <div class="partyBox partyStack"><h2>PLAY WITH FRIENDS</h2>
           <form class="partyJoin"><label>ROOM CODE<input id="partyCode" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCD" value="${invited ?? ''}"></label><button class="partyButton${invited ? ' main' : ''}">JOIN</button></form>
           <button class="partyButton${invited ? '' : ' main'}" data-party="host">HOST A PRIVATE ROOM</button></div>
         <div class="partyBox partyStack"><h2>PLAY WITH ANYONE</h2>
-          <button class="partyButton" data-party="quick">QUICK PLAY</button><button class="partyButton" data-party="public">HOST A PUBLIC ROOM</button>
-          <p>In public rooms you appear as your buddy, not your name.</p></div>
+          <button class="partyButton" data-party="quick">QUICK PLAY</button><button class="partyButton" data-party="public">HOST A PUBLIC ROOM</button></div>
       </div>
       <div class="partyBox"><h2>PUBLIC ROOMS</h2><div id="partyRooms"><p>Looking for rooms…</p></div></div>
       <details class="partyBox"><summary>HOW TO PLAY</summary><ol class="partyRules">${rules.map(rule => '<li>' + rule + '</li>').join('')}</ol></details>
@@ -189,24 +205,26 @@ export function mountParty({app, draw, read, save, tone, escapeText, tierNames, 
       screen = 'lobby';
       app.innerHTML = `<section class="party"><h1>BUFFER PARTY</h1><div class="partyBox partyCode"></div><p class="partyNote" role="status"></p>
         <div class="partyBox"><h2 id="crewCount"></h2><ul class="partyCrew"></ul></div>
-        <div class="partyBox"><h2>ROOM SETTINGS</h2><div class="partySettings"></div></div><div id="partyStart"></div>
+        <div class="partyBox"><h2>ROOM SETTINGS</h2><div class="partySettings"></div></div><div id="partyStart"></div><div class="chatSlot"></div>
         <details class="partyBox"><summary>HOW TO PLAY</summary><ol class="partyRules">${rules.map(rule => '<li>' + rule + '</li>').join('')}</ol></details>
         <div class="partyFoot"><button class="chip" data-party="leave">LEAVE ROOM</button></div></section>`;
+      chat.place($('.chatSlot'), false);
       draw();
     }
     put($('.partyCode'), `<p>${room.open ? 'PUBLIC' : 'PRIVATE'} ROOM CODE</p><strong>${room.code}</strong><div class="row"${solo ? ' hidden' : ''}><button class="partyButton" data-party="copy">COPY LINK</button>${navigator.share ? '<button class="partyButton" data-party="share">SHARE…</button>' : ''}</div>`);
     put($('#crewCount'), `PLAYERS ${room.players.length} OF ${room.settings.size}`);
-    put($('.partyCrew'), room.players.map(entry => `<li class="${entry.id === room.you ? 'you' : ''}${entry.away ? ' away' : ''}">${face(entry)}<b>${escapeText(entry.name)}</b>${entry.id === room.host ? '<small>HOST</small>' : ''}${host && entry.id !== room.you ? `<button data-remove="${entry.id}" aria-label="Remove ${escapeText(entry.name)}">×</button>` : ''}</li>`).join(''));
+    put($('.partyCrew'), room.players.map(entry => `<li class="${entry.id === room.you ? 'you' : ''}${entry.away ? ' away' : ''}">${face(entry)}<b title="${escapeText(entry.name)}">${escapeText(entry.name)}</b>${entry.id === room.host ? '<small>HOST</small>' : ''}${host && entry.id !== room.you ? `<button data-remove="${entry.id}" aria-label="Remove ${escapeText(entry.name)}">×</button>` : ''}</li>`).join(''));
     put($('.partySettings'), Object.entries(settingChoices).map(([name, choices]) => host
       ? `<label>${settingLabels[name]}<select data-setting="${name}">${choices.map(([value, label]) => `<option value="${value}" ${room.settings[name] === value ? 'selected' : ''}>${label}</option>`).join('')}</select></label>`
       : `<p>${settingLabels[name]}<br><b>${choices.find(([value]) => value === room.settings[name])?.[1] ?? room.settings[name]}</b></p>`).join(''));
     const enough = room.players.length > 1;
     const starting = room.startsIn != null ? `Starts by itself in ${Math.ceil(room.startsIn / 1000)} seconds.` : '';
     put($('#partyStart'), host ? `<button class="partyButton main" data-party="start" ${enough ? '' : 'disabled'}>${enough ? 'START' : 'WAITING FOR ANOTHER PLAYER'}</button>${starting && `<p class="partyLead">${starting}</p>`}`
-      : `<p class="partyLead">${starting || 'Waiting for ' + escapeText(player(room.host)?.name ?? 'the host') + ' to start.'}</p>`);
+      : `<p class="partyLead">${starting || 'Waiting for ' + escapeText(brief(player(room.host)?.name ?? 'the host')) + ' to start.'}</p>`);
   }
 
   // ---- Game ----
+  const chatButton = '<button type="button" class="chip chatButton" data-party="chat" title="Press / to chat">CHAT</button>';
   function game() {
     const mine = player(room.you), playing = mine.hearts > 0, dockKind = playing ? 'answer' : 'watch';
     if (screen !== 'game') {
@@ -216,14 +234,16 @@ export function mountParty({app, draw, read, save, tone, escapeText, tierNames, 
         <div class="partyTable"><svg class="bench" aria-hidden="true"><path class="side"/><path class="top"/><path class="grain"/><path class="beam"/></svg><ul class="seats"></ul><div class="flask" hidden><i>${flaskArt}</i></div></div>
         <p class="partySay" role="status"></p><p class="partyTyped" aria-hidden="true" hidden><b></b><span></span></p>
         <div class="partyDock"></div></section>`;
+      chat.place($('.partyGame'), true);
       scrollTo(0, 0);
       draw();
     }
     const dock = $('.partyDock');
     if (dock.kind !== dockKind) {
       dock.kind = dockKind;
-      dock.innerHTML = playing ? `<form class="answerDock"><output class="guessFeedback" aria-live="polite"></output><div class="inputMeter"><input class="answer" maxlength="80" aria-label="Your answer" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" enterkeyhint="go"></div></form>`
-        : `<p class="partyWatch">${mine.answers || room.pop?.id === room.you || room.round > 1 ? 'You’re out. Watch how it ends!' : 'Watching this game. You’re in the next one.'}</p>`;
+      dock.innerHTML = playing ? `<form class="answerDock"><output class="guessFeedback" aria-live="polite"></output><div class="inputMeter"><input class="answer" maxlength="80" aria-label="Your answer" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" enterkeyhint="go"></div>${chatButton}</form>`
+        : `<p class="partyWatch">${mine.answers || room.pop?.id === room.you || room.round > 1 ? 'You’re out. Watch how it ends!' : 'Watching this game. You’re in the next one.'} ${chatButton}</p>`;
+      chat.take([], room.you);
       if (playing) {
         $('.answerDock').onsubmit = event => { event.preventDefault(); submit(); };
         $('.answer').focus({preventScroll: true});
@@ -240,6 +260,7 @@ export function mountParty({app, draw, read, save, tone, escapeText, tierNames, 
     $('.partyGame').classList.toggle('mine', holding && !waiting);
     if (input) input.placeholder = holding ? 'Your turn! Type an answer, then Enter' : 'Get an answer ready…';
     seats($('.seats'));
+    chat.turn(holding && !waiting);
     if (holding && !waiting && seen.turn !== room.turn) { seen.turn = room.turn; feedback(''); tone(660); }
     speak();
     const pop = room.pop && room.pop.round + ':' + room.pop.id;
@@ -254,7 +275,7 @@ export function mountParty({app, draw, read, save, tone, escapeText, tierNames, 
     const ids = room.players.map(entry => entry.id).join();
     if (list.ids !== ids) {
       list.ids = ids;
-      list.innerHTML = room.players.map(entry => `<li class="seat" data-seat="${entry.id}"><span class="face" aria-hidden="true">${buddies[entry.buddy][0]}</span><b>${escapeText(entry.name)}</b><span class="hearts"></span><span class="heartMeter" aria-hidden="true"><i></i></span></li>`).join('');
+      list.innerHTML = room.players.map(entry => `<li class="seat" data-seat="${entry.id}"><span class="face" aria-hidden="true">${buddies[entry.buddy][0]}</span><b title="${escapeText(entry.name)}">${escapeText(entry.name)}</b><span class="hearts"></span><span class="heartMeter" aria-hidden="true"><i></i></span></li>`).join('');
     }
     layout();
     for (const entry of room.players) {
@@ -268,7 +289,7 @@ export function mountParty({app, draw, read, save, tone, escapeText, tierNames, 
       element.style.setProperty('--bar', stops.length ? `linear-gradient(90deg,${stops.join()})` : 'none');
     }
   }
-  const nameOf = id => id === room.you ? 'You' : escapeText(player(id)?.name ?? 'Someone');
+  const nameOf = id => id === room.you ? 'You' : escapeText(brief(player(id)?.name ?? 'Someone'));
   function speak() {
     let line;
     if (room.pop) {
@@ -301,7 +322,7 @@ export function mountParty({app, draw, read, save, tone, escapeText, tierNames, 
     line.hidden = !typing.shown;
     $('.partyGame').classList.toggle('typing', !line.hidden);
     if (line.hidden) return;
-    const [who, words] = line.children, name = player(room.holder)?.name + ': ';
+    const [who, words] = line.children, name = brief(player(room.holder)?.name ?? '') + ': ';
     if (who.textContent !== name) who.textContent = name;
     if (words.textContent !== typing.shown) words.textContent = typing.shown;
   }
@@ -419,19 +440,20 @@ export function mountParty({app, draw, read, save, tone, escapeText, tierNames, 
     const winner = player(room.winner), won = room.winner === room.you, caller = room.open || room.host === room.you;
     if (screen !== 'over') {
       screen = 'over';
-      if (document.activeElement?.matches('input')) document.activeElement.blur();
-      app.innerHTML = '<section class="party"><h1></h1><p class="partyLead"></p><p class="partyNote" role="status"></p><div class="partyBox partyTableBox"></div><div id="partyAgain"></div><div class="partyFoot"><button class="chip" data-party="leave">LEAVE ROOM</button></div></section>';
+      if (document.activeElement?.matches('.answer')) document.activeElement.blur();
+      app.innerHTML = '<section class="party"><h1></h1><p class="partyLead"></p><p class="partyNote" role="status"></p><div class="partyBox partyTableBox"></div><div id="partyAgain"></div><div class="chatSlot"></div><div class="partyFoot"><button class="chip" data-party="leave">LEAVE ROOM</button></div></section>';
+      chat.place($('.chatSlot'), false);
       scrollTo(0, 0);
       tone(won ? 760 : 300);
       if (won && fxOn()) { burst(innerWidth / 2, innerHeight * .25, {count: 60, power: 1.4, emoji: ['🧪', '🏅', eventEmoji[room.event]]}); rain(['🏅', '🧪', '⚛️'], 22); }
       draw();
     }
-    put($('.party h1'), won ? 'YOU WIN!' : winner ? escapeText(winner.name) + ' WINS' : 'GAME OVER');
-    put($('.partyLead'), `${room.round} ${room.round === 1 ? 'round' : 'rounds'}${room.pop ? '. The last flask popped on ' + (room.pop.id === room.you ? 'you' : escapeText(player(room.pop.id)?.name ?? 'someone who left')) : ''}.`);
+    put($('.party h1'), won ? 'YOU WIN!' : winner ? escapeText(brief(winner.name)) + ' WINS' : 'GAME OVER');
+    put($('.partyLead'), `${room.round} ${room.round === 1 ? 'round' : 'rounds'}${room.pop ? '. The last flask popped on ' + (room.pop.id === room.you ? 'you' : escapeText(brief(player(room.pop.id)?.name ?? 'someone who left'))) : ''}.`);
     const order = room.players.filter(entry => entry.answers || entry.id === room.winner || entry.id === room.pop?.id || entry.points).sort((a, b) => (b.id === room.winner) - (a.id === room.winner) || b.points - a.points);
     put($('.partyTableBox'), '<table class="partyScores"><thead><tr><th>PLAYER</th><th>RAREST ANSWER</th><th class="num">ANSWERS</th><th class="num">POINTS</th></tr></thead><tbody>' + order.map(entry =>
       `<tr class="${entry.id === room.winner ? 'won' : ''}"><td>${face(entry)} ${escapeText(entry.name)}</td><td>${entry.best ? escapeText(entry.best.answer) + `<small>${tierNames[entry.best.points]}</small>` : '–'}</td><td class="num">${entry.answers}</td><td class="num">${entry.points}</td></tr>`).join('') + '</tbody></table>');
-    put($('#partyAgain'), caller ? '<button class="partyButton main" data-party="again">PLAY AGAIN</button>' : `<p class="partyLead">Waiting for ${escapeText(player(room.host)?.name ?? 'the host')} to start another.</p>`);
+    put($('#partyAgain'), caller ? '<button class="partyButton main" data-party="again">PLAY AGAIN</button>' : `<p class="partyLead">Waiting for ${escapeText(brief(player(room.host)?.name ?? 'the host'))} to start another.</p>`);
   }
   function show() {
     if (room.phase === 'lobby') { seen = {}; lobby(); }
@@ -457,8 +479,17 @@ export function mountParty({app, draw, read, save, tone, escapeText, tierNames, 
     if (party === 'start') act('start');
     if (party === 'again') act('again');
     if (party === 'leave') exit();
+    if (party === 'chat') chat.open();
     if (party === 'copy') copy();
     if (party === 'share') navigator.share({title: 'Buffer Party', text: 'Join my Buffer Party on ScioKrillion. Room code ' + code, url: invite()}).catch(error => { if (error.name !== 'AbortError') copy(); });
+  }, until);
+  // "/" opens the chat, except where it is being typed into something.
+  document.addEventListener('keydown', event => {
+    if (event.key !== '/' || event.ctrlKey || event.metaKey || event.altKey || !chat.element.isConnected) return;
+    const at = document.activeElement;
+    if (at?.matches('input,select,textarea') && !(at.matches('.answer') && !at.value)) return;
+    event.preventDefault();
+    chat.open();
   }, until);
   app.addEventListener('change', event => {
     const name = event.target.dataset.setting;
@@ -466,7 +497,7 @@ export function mountParty({app, draw, read, save, tone, escapeText, tierNames, 
   }, until);
 
   // Takes the page away again, for the /dev page's other tools.
-  const close = () => { ending.abort(); clearTimeout(timer); clearInterval(beat); code = null; room = null; screen = ''; };
+  const close = () => { ending.abort(); clearTimeout(timer); clearInterval(beat); chat.stop(); code = null; room = null; screen = ''; };
   if (solo) { me.name ||= 'You'; enter({action: 'create'}); return close; }
   landing();
   // Back to the room this tab was in, unless its link names another one.
