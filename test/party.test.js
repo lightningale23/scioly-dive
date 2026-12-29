@@ -39,7 +39,7 @@ test('the timer keeps running as the flask is passed, with a fair minimum turn',
   assert.equal(room.popAt, popAt); // plenty left: unchanged
   assert.notEqual(room.holder, first);
   party.accept(room, free(room), popAt - 1000);
-  assert.equal(room.popAt, popAt - 1000 + 5000 + party.LAG); // nearly out: topped up to the shortest turn
+  assert.equal(room.popAt, popAt - 1000 + 8000 + party.LAG); // nearly out: topped up to the shortest turn
   const slow = game(undefined, {turn: 12});
   assert(slow.popAt >= party.FIRST + 12000);
 });

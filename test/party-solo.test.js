@@ -35,7 +35,7 @@ test('freezing holds the flask’s age, and the stage buttons set it', async () 
   assert.equal(game.control('freeze', true), true);
   wait(5000); game.control('critical');
   wait(60000);
-  assert.equal(Math.round((await game.post({action: 'state'})).age / 1000), 5);
+  assert.equal(Math.round((await game.post({action: 'state'})).age / 1000), 8);
   game.control('pop');
   assert((await game.post({action: 'state'})).pop);
   assert.equal(game.control('pop'), false);
