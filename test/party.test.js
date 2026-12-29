@@ -39,7 +39,7 @@ test('the timer keeps running as the flask is passed, with a fair minimum turn',
   assert.equal(room.popAt, popAt); // plenty left: unchanged
   assert.notEqual(room.holder, first);
   party.accept(room, free(room), popAt - 1000);
-  assert.equal(room.popAt, popAt - 1000 + 8000 + party.LAG); // nearly out: topped up to the shortest turn
+  assert.equal(room.popAt, popAt - 1000 + 5000 + party.LAG); // nearly out: topped up to the shortest turn
   const slow = game(undefined, {turn: 12});
   assert(slow.popAt >= party.FIRST + 12000);
 });
@@ -259,9 +259,8 @@ test('swap saves only over the version it was read at', async () => {
 
 test('the flask’s buffer holds its pH until the acid has used it up', async () => {
   const {acidity, drops, indicator, IONS} = await import('../party-flask.js');
-  const {CRITICAL} = await import('../party-buddies.js');
   assert.equal(drops(0), 0);
-  assert.equal(Math.round(drops(CRITICAL)), IONS);
+  assert.equal(Math.round(drops(1)), IONS);
   let last = Infinity;
   for (let turns = 0; turns < 4; turns += .05) {
     const pH = acidity(turns);
@@ -270,8 +269,8 @@ test('the flask’s buffer holds its pH until the acid has used it up', async ()
     last = pH;
   }
   // Half used up, the pH is the pKa; the crash comes only after the last of the buffer.
-  assert.ok(Math.abs(acidity(CRITICAL / 2) - 6.35) < .05);
-  assert.ok(acidity(CRITICAL * .9) > 5 && acidity(CRITICAL * 1.2) < 3);
+  assert.ok(Math.abs(acidity(.5) - 6.35) < .05);
+  assert.ok(acidity(.9) > 5 && acidity(1.2) < 3);
 });
 
 test('kicking whoever holds the flask passes it on, and kicking the last rival ends the game', () => {
@@ -323,4 +322,26 @@ test('a slur takes its sender out and bans their network for a day, until it is 
   assert.equal(network('2001:db8:0:1::5'), network('2001:0db8:0:0001:aa:bb:cc:dd'));
   assert.notEqual(network('2001:db8:0:1::5'), network('2001:db8:0:2::5'));
   assert.equal(network(''), null);
+});
+
+test('the flask always looks critical before it can pop, and starts every turn calm', async () => {
+  const {strainAt} = await import('../party-buddies.js');
+  for (const turn of [5, 8, 12]) for (let run = 0; run < 60; run++) {
+    let now = 0, seed = run;
+    const random = () => { const x = Math.sin(++seed * 91.7 + run) * 43758.5; return x - Math.floor(x); }, room = game(undefined, {turn});
+    room.popAt = room.litAt + Math.max(10000 + random() * 20000, turn * 1000 + party.LAG);
+    const strain = at => { const seen = party.view(room, 1, at); return strainAt(seen.age, seen.ready); };
+    for (let step = 0; step < 12 && room.phase === 'play'; step++) {
+      now = room.litAt;
+      assert.equal(strain(now), 0);
+      assert(room.popAt - now >= turn * 1000);
+      assert(strain(room.popAt - 1000) >= 1, `turn ${turn}: ${strain(room.popAt - 1000)}`);
+      assert(party.view(room, 1, now).ready <= Math.max(turn * 1000, 10000)); // and never later than it must be
+      const at = now + 500 + random() * 9000;
+      awake(room, at);
+      if (at < room.popAt) party.accept(room, free(room), at);
+      else { party.advance(room, room.popAt, DAY, random); if (room.pop) party.advance(room, room.pop.until, DAY, random); }
+      if (room.fresh) party.advance(room, at, DAY, random);
+    }
+  }
 });

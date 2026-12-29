@@ -1,15 +1,18 @@
 // The Buffer Party page (/buffer-party): the landing page, a room's lobby, the game and its result.
 // The rules live on the server (party-room.js, api/party.js); this file draws the room it sends about once
 // a second and posts what the player does. The flask's timer is never sent, so nothing here knows when it
-// will pop: the acid in the flask (party-flask.js) only shows how long this turn has lasted.
-import {buddies, CRITICAL, GAUGE_FULL, METER} from './party-buddies.js';
+// will pop: the acid in the flask (party-flask.js) only shows how long this turn has lasted, and turns critical when a
+// pop becomes possible.
+import {buddies, METER, strainAt} from './party-buddies.js';
 import {bubbles, burst, floatText, flash, fxOn, rain, shake} from './fx.js';
-import {acidity, BREAKING, drawFlask, FLASK_H, FLASK_W, indicator} from './party-flask.js';
+import {acidity, BREAKING, drawFlask, FLASK_H, FLASK_W, indicator, MENDING} from './party-flask.js';
 import {partyChat} from './party-chat.js';
 import {eventCategories} from './daily-balance.js';
 
 // Names for the CSS and the ticking only; the page never spells them out.
-const STAGES = [[0, 'stable'], [1, 'unstable'], [CRITICAL, 'critical']];
+// How long the flask stays with whoever answered while the base goes in.
+const LINGER = 550;
+const STAGES = [[0, 'stable'], [.6, 'unstable'], [1, 'critical']];
 const stageAt = (list, age) => list.filter(([from]) => age >= from).pop() ?? list[0];
 
 // The table is a flat circle seen from an angle: a point at `angle` (0 right, 90° nearest you) and `reach`
@@ -26,14 +29,15 @@ const ring = (view, reach, drop = 0) => Array.from({length: 73}, (_, i) => {
 const settingLabels = {hearts: 'Hearts', turn: 'Shortest turn', size: 'Players', topic: 'Topic'};
 const settingChoices = {
   hearts: [1, 2, 3, 4, 5].map(n => [n, n + (n === 1 ? ' heart' : ' hearts')]),
-  turn: [6, 8, 12].map(n => [n, n + ' seconds']),
+  turn: [5, 8, 12].map(n => [n, n + ' seconds']),
   size: [2, 3, 4, 6, 8, 10].map(n => [n, 'Up to ' + n]),
   topic: ['All events', ...Object.keys(eventCategories)].map(name => [name, name]),
 };
 const rules = ['Everyone gets the same prompt. When you hold the flask, type an answer and press Enter (Go on a phone) to pass it on.',
   'No repeats: an answer someone already gave this round won’t count.',
-  'The flask holds a bicarbonate buffer, and acid keeps dripping in. Each H⁺ uses up one blue HCO₃⁻ and fizzes off as CO₂. With none left, the pH crashes.',
-  'Every pass brings a fresh buffer, but how long it lasts changes from turn to turn, and it can break before the HCO₃⁻ runs out. A hidden timer of 10 to 30 seconds carries over, and if it is nearly out, the next player still gets the shortest turn.',
+  'The flask holds a bicarbonate buffer, and acid keeps dripping in. Each H⁺ uses up one blue HCO₃⁻ and fizzes off as CO₂. With none left, the pH crashes and it can break at any moment.',
+  'A right answer pours in base: OH⁻ turns the CO₂ back into HCO₃⁻, and the mended buffer goes to the next player.',
+  'Everyone shares one hidden timer of 10 to 30 seconds. It keeps running as the flask is passed, and starts over after a pop or with a new prompt. If it is nearly out, the next player still gets the shortest turn, usually 5 seconds.',
   'Everyone sees what the player with the flask is typing.',
   'Holding it when it pops costs a heart. Wrong answers only cost time.',
   'After the first pop on a prompt, everyone else still in takes one more turn on it. Then a new prompt starts. If nobody pops for a minute, the next answer brings a new prompt.',
@@ -52,7 +56,7 @@ export function mountParty({app, draw, read, save, tone, escapeText, tierNames, 
   if (!me.browser) { me.browser = crypto.randomUUID(); save('party', me); }
   // The seat is kept per tab, so a reload returns to the same room.
   const seat = solo ? null : (() => { try { return JSON.parse(sessionStorage.getItem('scioly-party-seat')); } catch { return null; } })();
-  let code = null, key = seat?.key ?? crypto.randomUUID(), room = null, seen = {}, timer = null, asking = false, busy = false, failures = 0, litAt = 0, brokeAt = -BREAKING, ending = null, screen = '', sent = {}, typing = {};
+  let code = null, key = seat?.key ?? crypto.randomUUID(), room = null, seen = {}, timer = null, asking = false, busy = false, failures = 0, litAt = 0, brokeAt = -BREAKING, mended = null, strain = 0, ending = null, screen = '', sent = {}, typing = {};
   const chat = partyChat({
     toAnswer: () => $('.answer')?.focus({preventScroll: true}),
     async send(text) {
@@ -352,6 +356,12 @@ export function mountParty({app, draw, read, save, tone, escapeText, tierNames, 
   function scored() {
     const {id, points} = room.last, at = middle(id);
     tone(points >= 60 ? 600 : 480);
+    // Base for the buffer, poured where this page last saw the flask.
+    if (fxOn() && table?.holder === id) {
+      mended = {at: performance.now(), from: Math.max(.35, strain), id};
+      const flask = $('.flask i').getBoundingClientRect();
+      setTimeout(() => { if (screen === 'game') burst(flask.left + flask.width / 2, flask.top + flask.height * .5, {colors: ['#2f6bff', '#2dc4b2', '#ffffff'], count: 18, power: .7}); }, 420);
+    }
     if (!at) return;
     floatText('+' + points, at[0], at[1] + 10, tierColors[points]);
     if (points >= 85) burst(at[0], at[1] + 20, {colors: [tierColors[points], '#ffffff'], count: points === 100 ? 60 : 24, emoji: [eventEmoji[room.event] ?? '🧪']});
@@ -418,12 +428,22 @@ export function mountParty({app, draw, read, save, tone, escapeText, tierNames, 
   // buffer and the color turns, the screen's edge glows and the ticking speeds up. All of it follows the flask's
   // age this turn, never its hidden timer.
   let nextTick = 0;
+  const ownStrain = () => strainAt(room.checking ? room.age : performance.now() - litAt, room.ready ?? room.settings.turn * 1000);
+  // What the flask shows: this turn's strain, or for a moment after an answer, the last turn's being undone by the
+  // base. Everything else (the glow, the ticking) starts over at once.
+  function strained() {
+    const now = performance.now(), own = ownStrain();
+    if (mended && (now - mended.at >= MENDING || !fxOn())) mended = null;
+    if (!mended) return own;
+    const p = Math.min(1, Math.max(0, (now - mended.at) / MENDING - .12) / .7);
+    return Math.max(own, mended.from * (1 - p * p * (3 - 2 * p)));
+  }
   function paint() {
     const flask = $('.flask');
     if (!flask || flask.hidden || room?.phase !== 'play' && !ending) return;
     const now = performance.now(), since = (now - brokeAt) / BREAKING;
-    drawFlask(flask.querySelector('canvas').getContext('2d'), {turns: (room.checking ? room.age : now - litAt) / 1000 / room.settings.turn, time: now, moving: fxOn(),
-      flip: flask.dataset.flip === 'true', broken: room.holder == null && since < 1 ? since : null});
+    drawFlask(flask.querySelector('canvas').getContext('2d'), {strain: strained(), time: now, moving: fxOn(),
+      flip: flask.dataset.flip === 'true', broken: room.holder == null && since < 1 ? since : null, base: mended && room.holder != null ? (now - mended.at) / MENDING : null});
   }
   function tick() {
     const flask = $('.flask');
@@ -431,24 +451,28 @@ export function mountParty({app, draw, read, save, tone, escapeText, tierNames, 
     layout();
     const game = $('.partyGame'), holding = room.holder != null && table;
     if (room.checking) litAt = performance.now() - room.age;
-    const age = (performance.now() - litAt) / 1000, turns = age / room.settings.turn, heat = Math.min(1, Math.max(0, turns) / GAUGE_FULL);
+    const age = (performance.now() - litAt) / 1000;
+    strain = ownStrain();
+    if (mended && performance.now() - mended.at >= MENDING) mended = null;
+    const heat = strain < 1 ? strain * .7 : Math.min(1, strain - .3);
     const breaking = !holding && performance.now() - brokeAt < BREAKING;
     flask.hidden = !holding && !breaking;
     game.classList.toggle('idle', !holding && !ending?.crowned);
-    const [, stage] = stageAt(STAGES, turns), color = ending?.crowned ? '#ffe588' : indicator(breaking ? 2 : acidity(turns));
-    game.dataset.stage = breaking ? 'broken' : !holding || age < 0 ? 'idle' : stage;
+    const [, stage] = stageAt(STAGES, strain), color = ending?.crowned ? '#ffe588' : indicator(breaking ? 2 : acidity(strain));
+    game.dataset.stage = breaking ? 'broken' : holding && mended ? 'mended' : !holding || age < 0 ? 'idle' : stage;
     game.style.setProperty('--heat', holding ? heat.toFixed(3) : ending?.crowned && room.winner === room.you ? .45 : 0); game.style.setProperty('--shade', color);
     game.style.setProperty('--beat', Math.max(.22, 1.1 - heat * .9).toFixed(2) + 's');
     if (!holding) { if (!fxOn()) paint(); table && (table.holder = null); return; }
     const count = $('.count'), left = age < 0 ? String(Math.ceil(-age)) : '';
     if (count && count.textContent !== left) { count.textContent = left; if (left) tone(420); }
-    if (table.holder !== room.holder || table.fresh) {
+    // The answer's base goes in where it was given; then the flask moves on.
+    if (table.lit !== room.holder) beam(table.lit = room.holder);
+    if (table.fresh || table.holder !== room.holder && !(mended && table.holder === mended.id && performance.now() - mended.at < LINGER)) {
       const moved = table.holder != null && table.holder !== room.holder;
       table.holder = room.holder; table.fresh = false;
       const {x, y, tall, flip} = spot();
       flask.dataset.flip = flip;
       flask.style.left = x + 'px'; flask.style.top = y + 'px'; flask.style.setProperty('--tall', tall + 'px');
-      beam(room.holder);
       if (moved && fxOn()) flask.firstChild.animate([{translate: '0 0'}, {translate: '0 -34px', offset: .45}, {translate: '0 0'}], {duration: 420, easing: 'ease-in-out'});
     }
     if (!fxOn()) paint();
@@ -457,7 +481,7 @@ export function mountParty({app, draw, read, save, tone, escapeText, tierNames, 
     if (now >= nextTick) {
       nextTick = now + Math.max(280, 1000 - heat * 800);
       tone(stage === 'critical' ? 300 : stage === 'unstable' ? 230 : 180);
-      if (turns > 1) { const box = flask.getBoundingClientRect(); bubbles(box.left + box.width / 2, box.top + 6, 2, 8); }
+      if (strain > .6) { const box = flask.getBoundingClientRect(); bubbles(box.left + box.width / 2, box.top + 6, 2, 8); }
     }
   }
   const beat = setInterval(() => {

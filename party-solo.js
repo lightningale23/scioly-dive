@@ -3,7 +3,7 @@
 // `post` answers the page's requests the way api/party.js does; `control` is what the DEV tab's buttons do.
 import {matchAnswer} from './matching.js';
 import {cleanDraft, say, accept, advance, alive, bankFor, canAnswer, cleanSettings, isUsed, join, newRoom, PROMPT_TIME, kick, start, toLobby, view} from './party-room.js';
-import {buddyNames, CRITICAL} from './party-buddies.js';
+import {buddyNames} from './party-buddies.js';
 
 // How often each kind of bot fails to answer and lets the flask run.
 export const BOT_MISSES = {sharp: 0, normal: .15, shaky: .5, silent: 1};
@@ -20,7 +20,7 @@ export function soloParty({day, bots = 4, skill = 'normal', now = Date.now, rand
     const at = now(), passed = at - last;
     last = at;
     awake(at);
-    if (frozen && room.phase === 'play' && !room.pop && at > room.litAt) { room.litAt += passed; room.promptAt += passed; room.popAt += passed; if (plan) { plan.from += passed; plan.at += passed; } }
+    if (frozen && room.phase === 'play' && !room.pop && at > room.litAt) { room.litAt += passed; room.fuseAt += passed; room.promptAt += passed; room.popAt += passed; if (plan) { plan.from += passed; plan.at += passed; } }
     if (advance(room, at, day, random)) version++;
     if (echo && at >= echo.at) { say(room, echo.id, echo.text, at); echo = null; version++; }
     if (room.phase !== 'play' || room.pop || room.holder === me) { plan = null; return; }
@@ -86,10 +86,10 @@ export function soloParty({day, bots = 4, skill = 'normal', now = Date.now, rand
     return reply ? {...reply, room: shown()} : {...shown(), ...more};
   }
 
-  // Makes this turn look `seconds` old, with at least six more to watch it.
-  const age = seconds => { const at = now(); room.litAt = at - seconds * 1000; room.popAt = Math.max(room.popAt, at + 6000); };
+  // Makes this turn look some shortest turns old, with at least six more seconds to watch it.
+  const age = turns => { const at = now(); room.litAt = at - turns * room.settings.turn * 1000; room.fuseAt = -1e9; room.popAt = Math.max(room.popAt, at + 6000); };
   const controls = {
-    unstable: () => age(room.settings.turn), critical: () => age(room.settings.turn * CRITICAL),
+    unstable: () => age(.6), critical: () => age(1),
     pop() { frozen = false; room.litAt = Math.min(room.litAt, now()); room.popAt = now(); },
     mine() { if (mine()?.hearts > 0) { if (room.lap && !room.lap.includes(me)) room.lap.unshift(me); room.holder = me; room.turn++; room.checks = 0; room.litAt = Math.max(room.litAt, now()); room.popAt = Math.max(room.popAt, room.litAt + 8000); } },
     heart() { if (mine()?.hearts > 0) mine().hearts++; },

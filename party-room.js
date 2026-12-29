@@ -24,8 +24,8 @@ export const GAME_AWAY = 45000;     // no word for this long: out when their tur
 export const NAME_MAX = 200, CHAT_KEPT = 30, CHAT_MOST = 300; // messages kept, and allowed in one room
 export const HOLD = 9000;           // longest the timer stops for one AI check
 export const TOPICS = ['All events', ...Object.keys(eventCategories)];
-export const defaults = {hearts: 4, turn: 8, size: 8, topic: TOPICS[0]};
-const choices = {hearts: [1, 2, 3, 4, 5], turn: [6, 8, 12], size: [2, 3, 4, 6, 8, 10], topic: TOPICS};
+export const defaults = {hearts: 4, turn: 5, size: 8, topic: TOPICS[0]};
+const choices = {hearts: [1, 2, 3, 4, 5], turn: [5, 8, 12], size: [2, 3, 4, 6, 8, 10], topic: TOPICS};
 export function cleanSettings(settings, base = defaults) {
   return Object.fromEntries(Object.keys(defaults).map(key => [key, choices[key].includes(settings?.[key]) ? settings[key] : base[key]]));
 }
@@ -154,8 +154,9 @@ function light(room, holder, at, day, random) {
   fuse(room, holder, at, random);
 }
 // A fresh flask for the prompt in play.
+// Whoever gets it first can't lose it before FUSE_MIN; fuseAt is when it was lit.
 function fuse(room, holder, at, random) {
-  Object.assign(room, {last: null, hold: null, litAt: at, popAt: at + Math.max(FUSE_MIN + random() * (FUSE_MAX - FUSE_MIN), room.settings.turn * 1000 + LAG)});
+  Object.assign(room, {last: null, hold: null, litAt: at, fuseAt: at, popAt: at + Math.max(FUSE_MIN + random() * (FUSE_MAX - FUSE_MIN), room.settings.turn * 1000 + LAG)});
   room.holder = holder; room.turn++; room.checks = 0;
 }
 // The next player still in, clockwise.
@@ -177,9 +178,13 @@ function pass(room, id, next, now) {
 }
 function give(room, id, now) {
   room.holder = id; room.turn++; room.checks = 0; room.hold = null; room.litAt = now;
-  // Krillion's rule: the next player inherits the time left, or the shortest turn if less than that is left.
+  // As in Bomb Party: the next player inherits the time left, or the shortest turn if less than that is left.
   room.popAt = Math.max(room.popAt, now + room.settings.turn * 1000 + LAG);
 }
+// How long this turn is safe: until its shortest turn has passed and the flask is FUSE_MIN old, less LAG so the
+// buffer always looks critical a moment before it can pop. Worked out from what everyone has seen, never from
+// popAt, so it gives nothing of the hidden timer away.
+const safeFor = room => Math.max(room.settings.turn * 1000, (room.fuseAt ?? -Infinity) + FUSE_MIN - LAG - room.litAt);
 function finish(room) {
   room.phase = 'over'; room.winner = alive(room)[0]?.id ?? null; room.hold = null;
 }
@@ -262,7 +267,7 @@ export function release(room, now) {
   if (!room.hold) return;
   // The turn's age skips the pause too, so the gauge on the page stays true.
   const paused = Math.min(now, room.hold.until) - room.hold.at;
-  room.popAt += paused; room.litAt += paused; room.promptAt += paused;
+  room.popAt += paused; room.litAt += paused; room.fuseAt += paused; room.promptAt += paused;
   room.hold = null;
 }
 export const isUsed = (room, name) => room.used.includes(normalize(name));
@@ -282,8 +287,8 @@ export function accept(room, {canonical, points, judged, fact}, now) {
   room.activeAt = now;
   pass(room, player.id, after(room, player.id), now);
 }
-// What one player's browser may know. The timer itself stays secret: only how long this turn has lasted is
-// sent. `draft` ({turn, text, at}) is what the holder is typing; it is kept apart from the room, so letters
+// What one player's browser may know. The timer itself stays secret: only how long this turn has lasted and
+// how long it is sure to be safe are sent. `draft` ({turn, text, at}) is what the holder is typing; it is kept apart from the room, so letters
 // never compete with answers to save it.
 export function view(room, id, now, draft) {
   const playing = room.phase === 'play';
@@ -294,7 +299,7 @@ export function view(room, id, now, draft) {
     chat: (room.chat ?? []).map(({id, from, name, text}) => ({id, from, name, text})),
     ...(room.phase !== 'lobby' && {
       event: room.event, prompt: room.prompt, holder: room.pop || !playing ? null : room.holder, turn: room.turn, last: room.last,
-      age: (room.hold ? room.hold.at : now) - room.litAt, checking: Boolean(room.hold), winner: room.winner ?? null, answered: room.used.length,
+      age: (room.hold ? room.hold.at : now) - room.litAt, ready: playing ? safeFor(room) : null, checking: Boolean(room.hold), winner: room.winner ?? null, answered: room.used.length,
       lap: room.lap?.length ?? null,
       draft: playing && !room.pop && draft?.turn === room.turn ? {text: draft.text, at: draft.at} : null,
       pop: room.pop && {id: room.pop.id, out: room.pop.out, away: room.pop.away, examples: room.pop.examples, done: room.pop.done, answered: room.pop.answered, round: room.round},
