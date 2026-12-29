@@ -61,6 +61,7 @@ export function newRoom(code, open, settings, now) {
 export function join(room, {key, browser, name, buddy}, now) {
   const known = room.players.find(player => player.key === key);
   room.kicked = (room.kicked ?? []).filter(entry => entry !== key);
+  room.slurs = (room.slurs ?? []).filter(entry => entry !== key);
   if (known) { known.seen = now; return known; }
   if (room.players.length >= room.settings.size) return null;
   const id = room.nextId++;
@@ -86,16 +87,18 @@ export function say(room, id, text, now) {
 }
 // The host takes someone out. After a kick they may join again; a ban keeps out their tab and their browser.
 // Nobody has an account, so another browser or a private window gets around a ban.
+// `ban` is 'slur' when the site itself takes them out (party-slurs.js); their network's ban is kept apart.
 export function kick(room, id, now, ban = false) {
   const player = room.players.find(entry => entry.id === id);
   if (!player) return;
-  if (ban) room.banned = [...room.banned ?? [], player.key, ...(player.browser ? [player.browser] : [])];
+  if (ban === 'slur') room.slurs = [...room.slurs ?? [], player.key].slice(-50);
+  else if (ban) room.banned = [...room.banned ?? [], player.key, ...(player.browser ? [player.browser] : [])];
   else room.kicked = [...room.kicked ?? [], player.key].slice(-50);
   leave(room, id, now);
 }
 export const isBanned = (room, {key, browser}) => (room.banned ?? []).some(entry => entry === key || entry === browser);
 // Why someone who isn't in the room any more was taken out, if they were.
-export const outBy = (room, key) => room?.banned?.includes(key) ? 'ban' : room?.kicked?.includes(key) ? 'kick' : undefined;
+export const outBy = (room, key) => room?.slurs?.includes(key) ? 'slur' : room?.banned?.includes(key) ? 'ban' : room?.kicked?.includes(key) ? 'kick' : undefined;
 const gone = (room, now) => room.players.filter(player => now - player.seen > (room.open ? PUBLIC_AWAY : LOBBY_AWAY));
 export const alive = room => room.players.filter(player => player.hearts > 0);
 export function leave(room, id, now) {

@@ -11,6 +11,7 @@ import {isClosedList} from '../catalog-data/closed-lists.js';
 import {partyOpen} from '../features.js';
 import {data, hash, swap, today} from '../dive-storage.js';
 import {judgeAnswer, judgeConfigured, judgmentKey, ruling} from '../judge.js';
+import {banLeft, banNetwork, hasSlur, networkOf} from '../party-slurs.js';
 import {maskContacts, maskName, maskWords} from '../party-words.js';
 import {accept, advance, bankFor, canAnswer, cleanDraft, cleanName, cleanSettings, isBanned, isUsed, join, kick, leave, newRoom, outBy, pause, release, say, start, toLobby, view, HOLD} from '../party-room.js';
 
@@ -194,6 +195,7 @@ export default async function handler(req, res) {
     if (typeof body === 'string') body = JSON.parse(body);
     if (!body || typeof body !== 'object') return reply(400, {error: 'Invalid request'});
     heard = Number(body.heard) || 0;
+    const typedName = body.name;
     if (body.name) body.name = maskName(cleanName(body.name));
     const {action} = body, code = String(body.code ?? '').toUpperCase();
     if (action === 'list') {
@@ -209,6 +211,12 @@ export default async function handler(req, res) {
     if (['create', 'join', 'quick'].includes(action)) {
       // Generous, since a whole school can share one address.
       if (!await under('party-tries:' + address, 80, 600)) return reply(429, {error: 'Too many tries. Wait a few minutes.'});
+      const network = networkOf(req), left = await banLeft(network);
+      if (left) { const hours = Math.ceil(left / 3600000); return reply(403, {error: `Someone on your network used a slur, so it’s banned from Buffer Party for ${hours > 1 ? hours + ' more hours' : 'up to an hour more'}. The Daily still works.`}); }
+      if (hasSlur(typedName, true)) {
+        await banNetwork(network, {where: 'name', text: typedName});
+        return reply(403, {error: 'That name has a slur in it, so your network is banned from Buffer Party for 24 hours.'});
+      }
       if (action === 'create') return reply(200, await create(body.open === true, body, key));
       if (action === 'quick') {
         const {rooms} = await readList();
@@ -244,6 +252,15 @@ export default async function handler(req, res) {
         if (kept) kept.draft = draft;
       }
       return reply(200, me ? view(room, me.id, Date.now(), draft) : gone(room));
+    }
+    // A slur that was sent, not just typed, goes nowhere: its sender is out and their network banned for a day.
+    const sent = action === 'say' ? body.text : action === 'answer' ? body.answer : null;
+    if (hasSlur(sent)) {
+      let name;
+      const done = await change(code, (room, now) => { const me = mine(room); if (!me) return {skip: true}; name = me.name; kick(room, me.id, now, 'slur'); });
+      if (name === undefined) return reply(200, gone(done?.room));
+      await banNetwork(networkOf(req), {where: action === 'say' ? 'chat' : 'answer', text: sent, name});
+      return reply(200, {gone: true, by: 'slur'});
     }
     if (action === 'answer') {
       if (typeof body.answer !== 'string' || !body.answer.trim() || body.answer.length > 80 || !Number.isInteger(body.turn)) return reply(400, {error: 'Invalid answer'});

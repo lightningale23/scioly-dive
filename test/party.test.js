@@ -277,3 +277,46 @@ test('kicking whoever holds the flask passes it on, and kicking the last rival e
   party.kick(room, c, 6000, true);
   assert.deepEqual([room.phase, room.winner], ['over', b]);
 });
+
+test('slurs are told apart from science, names and ordinary swearing', async () => {
+  const {hasSlur} = await import('../party-slurs.js'), {questions} = await import('../answer-bank.js');
+  const slur = ['n', 'i', 'g', 'g', 'e', 'r'], one = slur.join('');
+  for (const text of [one, one.toUpperCase() + 'S', 'you ' + one + '!', slur.join(' '), slur.join('.'), 'n1gg3r', one.replace('er', 'a'), 'xx' + one + 'xx', 'f4gg0t']) assert(hasSlur(text), text);
+  for (const text of ['Niger', 'Nigeria', 'snigger', 'niggardly', 'denigrate', 'flame retardant', 'retard the spark', 'dyke swarm', 'chink in the armor', 'raccoon', 'kaffir lime', 'transmission tranny',
+    'spic and span', 'Aspergillus niger', 'fuck', 'shit', 'a b c d e f', 'N I G H T', 'pH 7.4', 'big garage', 'han gook', '', undefined]) assert(!hasSlur(text), text);
+  assert(!hasSlur('Kim Gook-jin', true)); assert(!hasSlur('Kike', true)); assert(!hasSlur('Kike'));
+  for (const [event, rows] of questions) for (const row of rows) for (const entry of row.bank) assert(!hasSlur(entry.canonical), event + ': ' + entry.canonical);
+});
+
+test('a slur takes its sender out and bans their network for a day, until it is lifted', async () => {
+  const {bans, liftBan, networkOf} = await import('../party-slurs.js');
+  const from = async (ip, n, body) => {
+    let reply, code;
+    const res = {setHeader() {}, end(text) { reply = JSON.parse(text); }, set statusCode(value) { code = value; }};
+    await handler({method: 'POST', headers: {'content-type': 'application/json', 'x-forwarded-for': ip}, body: {key: uuid(n), ...body}}, res);
+    return {...reply, status: code};
+  };
+  const slur = ['n', 'i', 'g', 'g', 'e', 'r'].join('');
+  const {code} = await from('10.0.0.1', 61, {action: 'create', name: 'Ada'});
+  await from('10.0.0.2', 62, {action: 'join', code, name: 'Bo'});
+  assert.equal((await from('10.0.0.2', 62, {action: 'say', code, text: 'well shit'})).by, undefined);
+  assert.equal((await from('10.0.0.2', 63, {action: 'say', code, text: slur})).gone, true); // not in the room: no ban
+  assert.equal((await bans()).length, 0);
+  assert.equal((await from('10.0.0.2', 62, {action: 'say', code, text: slur})).by, 'slur');
+  const seen = await from('10.0.0.1', 61, {action: 'state', code});
+  assert.deepEqual([seen.players.length, seen.chat.length], [1, 1]);
+  assert.equal((await from('10.0.0.2', 62, {action: 'state', code})).by, 'slur');
+  for (const action of ['join', 'create', 'quick']) assert.equal((await from('10.0.0.2', 64, {action, code})).status, 403);
+  assert.equal((await from('10.0.0.3', 65, {action: 'join', code, name: slur})).status, 403);
+  assert.equal((await from('10.0.0.3', 65, {action: 'join', code, name: 'Cy'})).status, 403);
+  const list = await bans();
+  assert.deepEqual(list.map(ban => ban.where).sort(), ['chat', 'name']);
+  await liftBan(list.find(ban => ban.where === 'chat').id);
+  assert.equal((await from('10.0.0.2', 62, {action: 'join', code, name: 'Bo'})).players.length, 2);
+  const realNow = Date.now;
+  try { Date.now = () => realNow() + 86400001; assert.equal((await bans()).length, 0); } finally { Date.now = realNow; }
+  const network = ip => networkOf({headers: {'x-forwarded-for': ip}});
+  assert.equal(network('2001:db8:0:1::5'), network('2001:0db8:0:0001:aa:bb:cc:dd'));
+  assert.notEqual(network('2001:db8:0:1::5'), network('2001:db8:0:2::5'));
+  assert.equal(network(''), null);
+});

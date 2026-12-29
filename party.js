@@ -40,6 +40,7 @@ const rules = ['Everyone gets the same prompt. When you hold the flask, type an 
   'Every new prompt starts with a 3-second pause to read it.',
   `Rarer answers score more, and every ${METER} points earns a heart. Each answer adds a section to your bar in its rarity’s color; a full bar is a heart.`,
   'The last player with a heart wins.',
+  'Using a slur in the chat, an answer or your name bans your network from Buffer Party for 24 hours.',
   'Press / to chat with the room, or use the chat button. Everyone in the room sees your name and messages.'];
 
 export function mountParty({app, draw, read, save, tone, escapeText, tierNames, tierColors, eventEmoji, chip, link, solo}) {
@@ -107,7 +108,7 @@ export function mountParty({app, draw, read, save, tone, escapeText, tierNames, 
 
   // A room from the server. Replies can arrive out of order, so an older version is ignored.
   function take(next) {
-    if (next.gone) return lost(next.by);
+    if (next.gone) return code ? lost(next.by) : undefined;
     if (room && room.code === next.code && next.v < room.v) return;
     room = next; code = next.code;
     litAt = performance.now() - (next.age ?? 0);
@@ -121,7 +122,7 @@ export function mountParty({app, draw, read, save, tone, escapeText, tierNames, 
     code = null; room = null; keep();
     if (by) {
       history.replaceState(null, '', location.pathname);
-      return landing(by === 'ban' ? `The host banned you from room ${old}.` : `The host kicked you out of room ${old}. You can join again with its code.`);
+      return landing(by === 'slur' ? 'You used a slur, so your network is banned from Buffer Party for 24 hours.' : by === 'ban' ? `The host banned you from room ${old}.` : `The host kicked you out of room ${old}. You can join again with its code.`);
     }
     try { await enter({action: 'join', code: old}); } catch (error) { landing(error.message); }
   }
@@ -148,6 +149,7 @@ export function mountParty({app, draw, read, save, tone, escapeText, tierNames, 
   // ---- Landing ----
   const buddyButtons = () => buddies.map(([face, name], i) => `<button type="button" data-buddy="${i}" aria-pressed="${i === me.buddy}"><span aria-hidden="true">${face}</span>${name}</button>`).join('');
   function landing(message = '') {
+    if (message) scrollTo(0, 0);
     screen = 'landing'; chat.reset();
     const invited = linked();
     app.innerHTML = `<section class="party"><h1>BUFFER PARTY</h1>

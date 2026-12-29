@@ -1052,6 +1052,7 @@ function mountDevTools(mount){mount({
  server:()=>api(),
  resetCode:()=>devPost({action:'dev-reset-code'}).then(response=>response.ok?response.json():Promise.reject(new Error('HTTP '+response.status))),
  scores:day=>devPost({action:'spread',day}).then(response=>response.ok?response.json():Promise.reject(new Error('HTTP '+response.status))),
+ partyBans:lift=>devPost({action:'dev-bans',lift}).then(response=>response.ok?response.json():Promise.reject(new Error('HTTP '+response.status))),
  removedScores:()=>devPost({action:'dev-removed'}).then(response=>response.ok?response.json():Promise.reject(new Error('HTTP '+response.status))),
  aiUsage:()=>devPost({action:'dev-ai'}).then(response=>response.ok?response.json():Promise.reject(new Error('HTTP '+response.status))),
 })}

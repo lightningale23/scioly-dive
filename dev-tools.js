@@ -86,6 +86,7 @@ export function mountDevTools(hooks){
       <section><h3>Daily scores</h3>
         <div class="devRow"><button type="button" data-dev="scores-prev" aria-label="Day before">◀</button><input type="date" data-dev="scores-date" aria-label="Date to show scores for" min="${dateOf(FIRST_DAY)}" max="${dateOf(day)}"><button type="button" data-dev="scores-next" aria-label="Day after">▶</button><button type="button" data-dev="scores-today">TODAY</button></div>
         <div data-dev-scores aria-live="polite">Loading…</div></section>
+      <section><h3>Buffer Party bans</h3><div data-dev-bans>Loading…</div></section>
       <section><h3>Removed scores</h3><div data-dev-removed>Loading…</div></section>
       <section><h3>AI judge usage</h3><div data-dev-ai>Loading…</div><div class="devRow"><button type="button" data-dev="ai">REFRESH</button></div></section>
       <section><h3>Server</h3><div class="devRow"><button type="button" data-dev="ping">PING /api/dive</button></div><output data-dev="ping"></output></section>
@@ -106,6 +107,7 @@ export function mountDevTools(hooks){
     loadAi();
     loadResetCode();
     loadScores();
+    loadBans();
     loadRemoved();
     clearInterval(timer);
     timer=setInterval(()=>{
@@ -170,6 +172,18 @@ export function mountDevTools(hooks){
       <h4>Every score</h4>
       <div class="devScroll" tabindex="0" role="group" aria-label="Every score"><table class="devScores"><thead><tr><th scope="col">Points</th><th scope="col" colspan="2">Players</th></tr></thead>
         <tbody>${rows.map(([points,n])=>`<tr><td>${points}</td><td>${n}</td><td><i style="width:${n/most*100}%"></i></td></tr>`).join('')}</tbody></table></div>${note}`;
+  }
+
+  // Networks banned for a slur (party-slurs.js), with what was said, so a mistake can be undone.
+  async function loadBans(lift){
+    const box=panel.querySelector('[data-dev-bans]');
+    if(!box)return;
+    let r;
+    try{r=await hooks.partyBans(lift)}catch(error){box.textContent='Could not load the bans: '+error.message;return}
+    if(!box.isConnected)return;
+    box.innerHTML=`<ul class="devStore">${r.bans.map(ban=>`<li><span>${esc(ban.where)}${ban.name?' by '+esc(ban.name):''}: “${esc(ban.text)}” <small>until ${esc(new Date(ban.until).toLocaleString())}</small></span><button type="button" data-dev-lift="${esc(ban.id)}">LIFT</button></li>`).join('')||'<li>Nobody is banned right now.</li>'}</ul>
+      <p>A slur in the chat, an answer or a name bans that network from Buffer Party for 24 hours. That can be a whole school’s Wi-Fi. The Daily isn’t affected.</p>`;
+    for(const button of box.querySelectorAll('[data-dev-lift]'))button.onclick=()=>{button.disabled=true;loadBans(button.dataset.devLift)};
   }
 
   // Abnormal scores kept off the curves (abnormal-scores.js), newest Daily first.

@@ -80,6 +80,9 @@ export async function data(command, key, ...args) {
     const fields = memory.get(key);
     return fields[args[0]] = Number(fields[args[0]] ?? 0) + Number(args[1]);
   }
+  if (command === 'HSET') { if (!memory.has(key)) memory.set(key, {}); memory.get(key)[args[0]] = args[1]; return 1; }
+  if (command === 'HGET') return memory.get(key)?.[args[0]] ?? null;
+  if (command === 'HDEL') return args.filter(field => memory.get(key)?.[field] !== undefined && delete memory.get(key)[field]).length;
   if (command === 'HGETALL') return Object.entries(memory.get(key) ?? {}).flat().map(String);
   if (command === 'INCR') { const next = Number(memory.get(key) ?? 0) + 1; memory.set(key, String(next)); return next; }
   if (command === 'EXPIRE') return memory.has(key) ? 1 : 0;

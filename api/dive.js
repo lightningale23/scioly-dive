@@ -1,3 +1,4 @@
+import { bans, liftBan } from '../party-slurs.js';
 import {matchAnswer} from '../matching.js';
 import { normalize, questionFor } from '../answer-bank.js';
 import { packs } from '../prompts.js';
@@ -223,6 +224,11 @@ export default async function handler(req, res) {
     if (body.action === 'dev-removed') {
       if (!devAllowed(req)) return reply(401, { error: 'Password required.' });
       return reply(200, { removed: await removedScores() });
+    }
+    if (body.action === 'dev-bans') {
+      if (!devAllowed(req)) return reply(401, { error: 'Password required.' });
+      if (typeof body.lift === 'string') await liftBan(body.lift);
+      return reply(200, { bans: await bans() });
     }
     if (body.action === 'dev-logout') {
       res.setHeader('Set-Cookie', 'dive_dev=; Max-Age=0; Path=/api; HttpOnly; SameSite=Strict' + secure);
