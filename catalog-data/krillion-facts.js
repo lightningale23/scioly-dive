@@ -651,7 +651,7 @@ const facts = {
   "expansion-deflection nozzle": ["A plug in the throat pushes the exhaust out against the walls, so the nozzle can be shorter. It also adjusts to the outside air pressure as the rocket climbs.", "rocket part"],
   "hypsometer": ["The name covers two tools. One finds the height of a tree or a rocket from angles or distances. The other finds altitude from the temperature at which water boils, since water boils cooler higher up.", "household item"],
   "Francis Wenham": ["He helped build what was probably the first wind tunnel, in 1871. It showed that long, narrow wings lift better than short, stubby ones.", "history of flight"],
-  "boron filament": ["Boron grown onto a hair-thin tungsten wire. Indoor flyers bond it to balsa for extra stiffness, and the F-14 fighter used boron fibers in its tail.", "straight model airplane"],
+  "geodetic ribs": ["Crisscrossed ribs that form a lattice, so a light wing resists twisting. Barnes Wallis used the same idea in the 1930s for bombers such as the Wellington.", "straight model airplane"],
   "Lacida": ["A Polish cipher machine named after its creators’ initials. In 1941 two of Poland’s own codebreakers cracked a test message in a couple of hours, and their unit stopped using it.", "two world wars"],
   "rubber-hose cryptanalysis": ["Getting the key by threatening or beating the person who knows it. The joke name goes back to a 1990 newsgroup post, and the point is serious: people are often the weakest link.", "modern encryption"],
   "chaffing and winnowing": ["Send your message in plain sight, mixed with fake packets that only the receiver can tell apart. Ron Rivest, the R in RSA, published it in 1998, and nothing in it is encrypted.", "hide a secret message"],
