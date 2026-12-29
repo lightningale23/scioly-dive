@@ -7,7 +7,7 @@ import * as party from '../party-room.js';
 import {maskContacts, maskName, maskWords} from '../party-words.js';
 
 const DAY = 20816, half = () => 0.5;
-function game(names = ['Ada', 'Bo', 'Cy'], settings) {
+function game(names = ['Ada', 'Bo', 'Cy'], settings = {hearts: 2}) {
   const room = party.newRoom('BCDF', false, settings, 0);
   names.forEach((name, i) => party.join(room, {key: 'k' + i, name, buddy: i}, 0));
   assert(party.start(room, 0, DAY, half));
@@ -98,7 +98,7 @@ test('the last player with a heart wins, and the room can play again', () => {
   assert(party.start(room, room.popAt, DAY, half));
 });
 
-test('600 points earn a heart, up to four', () => {
+test('600 points earn a heart, up to four or one more than the start', () => {
   const room = game(['Ada', 'Bo'], {hearts: 3}), [ada] = room.players;
   ada.meter = 590; room.holder = ada.id;
   party.accept(room, {canonical: 'x', points: 60}, 5000);
@@ -106,6 +106,12 @@ test('600 points earn a heart, up to four', () => {
   ada.meter = 590; room.holder = ada.id;
   party.accept(room, {canonical: 'y', points: 60}, 5000);
   assert.deepEqual([ada.hearts, ada.meter, room.last.heart], [4, 600, false]);
+  // Rooms start with four hearts, and a fifth can be earned.
+  const usual = game(['Bo', 'Cy'], {}), [first] = usual.players;
+  assert.equal(first.hearts, 4);
+  first.meter = 590; usual.holder = first.id;
+  party.accept(usual, {canonical: 'x', points: 60}, 5000);
+  assert.equal(first.hearts, 5);
 });
 
 test('each answer adds a section to the meter, and a heart uses up the oldest', () => {

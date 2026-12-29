@@ -25,7 +25,7 @@ const ring = (view, reach, drop = 0) => Array.from({length: 73}, (_, i) => {
 }).join('');
 const settingLabels = {hearts: 'Hearts', turn: 'Shortest turn', size: 'Players', topic: 'Topic'};
 const settingChoices = {
-  hearts: [1, 2, 3, 5].map(n => [n, n + (n === 1 ? ' heart' : ' hearts')]),
+  hearts: [1, 2, 3, 4, 5].map(n => [n, n + (n === 1 ? ' heart' : ' hearts')]),
   turn: [6, 8, 12].map(n => [n, n + ' seconds']),
   size: [2, 3, 4, 6, 8, 10].map(n => [n, 'Up to ' + n]),
   topic: ['All events', ...Object.keys(eventCategories)].map(name => [name, name]),
@@ -281,6 +281,7 @@ export function mountParty({app, draw, read, save, tone, escapeText, tierNames, 
       const said = entry.said ?? (room.last?.id === entry.id ? room.last : null);
       put(element.querySelector('.said'), said ? escapeText(said.answer) : '');
       element.style.setProperty('--ink', tierColors[said?.points] ?? 'inherit');
+      element.querySelector('.hearts').classList.toggle('many', entry.hearts > 4);
       element.style.setProperty('--full', entry.meter / 6 + '%');
       element.style.setProperty('--bar', stops.length ? `linear-gradient(90deg,${stops.join()})` : 'none');
     }

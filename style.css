@@ -467,6 +467,7 @@ body.calm .diveScreen.playing .promptCard{animation:cardDive 3s both}body.calm.k
 .seat{position:absolute;width:118px;padding:4px 6px 7px;text-align:center;background:#0e192bf2;border:2px solid #2a4664;border-radius:6px;transform:translate(-50%,-50%) scale(var(--near,1));transition:border-color .2s,background .2s,left .4s,top .4s}
 .seat .face{display:block;font-size:32px;line-height:1.1}.seat b{display:block;font-weight:400;font-size:18px;line-height:1.1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .seat .hearts{display:block;min-height:19px;color:#ff7fa5;font-size:19px;line-height:1;letter-spacing:.05em}
+.seat .hearts.many{letter-spacing:0}
 .seat .heartMeter{display:block;height:9px;margin:4px 2px 0;background:#23364d}.seat .heartMeter i{display:block;height:100%;background:var(--bar,none);clip-path:inset(0 calc(100% - var(--full,0%)) 0 0);transition:clip-path .4s}.seat.turn .heartMeter{background:#0e192b}
 .seat.you b{color:var(--cyan)}.seat.turn{z-index:950!important;border-color:var(--shade);background:#22334a;box-shadow:0 0 0 3px var(--shade),0 0 26px var(--shade)}.seat.out .face{filter:grayscale(1)}.seat.out>*{opacity:.45}
 /* Anchored at its base. party-flask.js draws the acid using up the buffer on the canvas. */
@@ -493,14 +494,14 @@ body.calm .diveScreen.playing .promptCard{animation:cardDive 3s both}body.calm.k
 body:has(.partyGame) header [data-panel=menu],body.keyboard:has(.partyGame) #tools{display:none}
 @media(max-width:600px){
  .party{padding:52px 12px 36px}.partyPair{grid-template-columns:1fr}.party .buddies{grid-template-columns:repeat(5,1fr)}.partySettings{grid-template-columns:1fr 1fr}
- .partyGame{padding-inline:10px}.seat{width:78px;padding:2px 3px 5px}.seat .face{font-size:25px}.seat b{font-size:16px}.seat .hearts{font-size:17px;min-height:17px}.seat .said{max-width:104px}.seat .typing{max-width:200px}
+ .partyGame{padding-inline:10px}.seat{width:78px;padding:2px 3px 5px}.seat .face{font-size:25px}.seat b{font-size:16px}.seat .hearts{font-size:17px;min-height:17px}.seat .hearts.many{font-size:14px}.seat .said{max-width:104px}.seat .typing{max-width:200px}
  .partyScores{font-size:17px}
 }
 /* With a phone keyboard up: everything still fits in what is left of the screen. */
 body.keyboard:has(.partyGame){min-height:0;height:var(--visible,100svh);overflow:hidden}body.keyboard:has(.partyGame) main{min-height:0;height:100%}
 body.keyboard .partyGame{min-height:0;height:var(--visible,100svh);gap:4px;padding-top:6px;padding-bottom:6px;grid-template-rows:minmax(0,1fr) auto}
 body.keyboard .partyTop{display:none}body.keyboard .partyGame .promptCard{padding:3px 12px 5px}body.keyboard .partyGame .promptCard h1{font-size:19px;margin-top:0}
-body.keyboard .seat{width:72px;padding:0 3px 2px}body.keyboard .seat .face{font-size:18px}body.keyboard .seat b{font-size:14px;line-height:1}body.keyboard .seat .hearts{font-size:14px;min-height:13px}body.keyboard .seat .heartMeter{height:6px;margin-top:1px}
+body.keyboard .seat{width:72px;padding:0 3px 2px}body.keyboard .seat .face{font-size:18px}body.keyboard .seat b{font-size:14px;line-height:1}body.keyboard .seat .hearts{font-size:14px;min-height:13px}body.keyboard .seat .hearts.many{font-size:12px}body.keyboard .seat .heartMeter{height:6px;margin-top:1px}
 body.keyboard .partySay{font-size:17px}body.keyboard .partySay small{font-size:15px}body.keyboard .seat :is(.said,.typing){top:calc(100% + 3px);font-size:16px;line-height:17px}
 /* Room chat (party-chat.js): a box in the lobby and results; in the game, a corner that shows new lines
    and opens with / or its button. */

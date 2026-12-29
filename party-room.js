@@ -25,8 +25,8 @@ export const GAME_AWAY = 45000;     // no word for this long: out when their tur
 export const NAME_MAX = 200, CHAT_KEPT = 30, CHAT_MOST = 300; // messages kept, and allowed in one room
 export const HOLD = 9000;           // longest the timer stops for one AI check
 export const TOPICS = ['All events', ...Object.keys(eventCategories)];
-export const defaults = {hearts: 2, turn: 8, size: 8, topic: TOPICS[0]};
-const choices = {hearts: [1, 2, 3, 5], turn: [6, 8, 12], size: [2, 3, 4, 6, 8, 10], topic: TOPICS};
+export const defaults = {hearts: 4, turn: 8, size: 8, topic: TOPICS[0]};
+const choices = {hearts: [1, 2, 3, 4, 5], turn: [6, 8, 12], size: [2, 3, 4, 6, 8, 10], topic: TOPICS};
 export function cleanSettings(settings, base = defaults) {
   return Object.fromEntries(Object.keys(defaults).map(key => [key, choices[key].includes(settings?.[key]) ? settings[key] : base[key]]));
 }
@@ -182,9 +182,10 @@ function newest(bar = [], total) {
   }
   return kept;
 }
-// Points above the meter's top become a heart, up to four (or the starting number, if that is higher).
+// Points above the meter's top become a heart, up to one more than everyone starts with (at least four).
+const mostHearts = room => Math.max(4, room.settings.hearts + 1);
 function fill(room, player) {
-  const most = Math.max(4, room.settings.hearts);
+  const most = mostHearts(room);
   let gained = false;
   while (player.meter >= METER && player.hearts > 0 && player.hearts < most) { player.meter -= METER; player.hearts++; gained = true; }
   player.meter = Math.min(player.meter, METER);
@@ -261,7 +262,7 @@ export function accept(room, {canonical, points, judged, fact}, now) {
   player.points += points; player.answers++;
   player.now = {answer: canonical, points};
   // Someone who can't hold another heart keeps a full meter, so only what fits is added.
-  const most = Math.max(4, room.settings.hearts), size = player.hearts < most ? points : Math.min(points, METER - player.meter);
+  const most = mostHearts(room), size = player.hearts < most ? points : Math.min(points, METER - player.meter);
   player.meter += size;
   if (size > 0) player.bar = [...player.bar ?? [], [points, size]];
   if (points > (player.best?.points ?? 0)) player.best = {answer: canonical, points};
