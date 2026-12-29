@@ -42,19 +42,22 @@ const rules = ['Everyone gets the same prompt. When you hold the flask, type an 
   'Rarer answers score more, and every 600 points earns a heart.',
   'The last player with a heart wins.'];
 
-export function mountParty({app, draw, read, save, tone, escapeText, tierNames, tierColors, eventEmoji, chip, link}) {
+export function mountParty({app, draw, read, save, tone, escapeText, tierNames, tierColors, eventEmoji, chip, link, solo}) {
+  // `solo` (party-solo.js, from the /dev page) stands in for the server: no seat to keep and no link to share.
+  const ending = new AbortController(), until = {signal: ending.signal};
   const me = {name: '', buddy: Math.floor(Math.random() * buddies.length), ...read('party', {})};
   if (!buddies[me.buddy]) me.buddy = 0;
   // The seat is kept per tab, so a reload returns to the same room.
-  const seat = (() => { try { return JSON.parse(sessionStorage.getItem('scioly-party-seat')); } catch { return null; } })();
+  const seat = solo ? null : (() => { try { return JSON.parse(sessionStorage.getItem('scioly-party-seat')); } catch { return null; } })();
   let code = null, key = seat?.key ?? crypto.randomUUID(), room = null, seen = {}, timer = null, asking = false, busy = false, failures = 0, litAt = 0, screen = '';
-  const keep = () => { try { code ? sessionStorage.setItem('scioly-party-seat', JSON.stringify({code, key})) : sessionStorage.removeItem('scioly-party-seat'); } catch {} };
-  const linked = () => /^#([a-z]{4})$/i.exec(location.hash)?.[1].toUpperCase();
+  const keep = () => { if (solo) return; try { code ? sessionStorage.setItem('scioly-party-seat', JSON.stringify({code, key})) : sessionStorage.removeItem('scioly-party-seat'); } catch {} };
+  const linked = () => solo ? undefined : /^#([a-z]{4})$/i.exec(location.hash)?.[1].toUpperCase();
   const $ = selector => app.querySelector(selector);
   // Only touches the page when the markup changed, so a poll never closes an open menu or restarts motion.
   const put = (element, html) => { if (element && element.shown !== html) { element.innerHTML = html; element.shown = html; } };
 
   async function post(body) {
+    if (solo) return solo.post(body);
     const response = await fetch('/api/party', {method: 'POST', headers: {'Content-Type': 'application/json'},
       body: JSON.stringify({key, code, ...body}), signal: AbortSignal.timeout(18000)});
     const result = await response.json().catch(() => ({}));
@@ -64,7 +67,7 @@ export function mountParty({app, draw, read, save, tone, escapeText, tierNames, 
   function wait() {
     clearTimeout(timer);
     if (!code) return;
-    const pace = document.hidden ? 6000 : failures ? Math.min(8000, 1000 * 2 ** failures) : room?.phase === 'play' ? 900 : 2200;
+    const pace = solo ? 200 : document.hidden ? 6000 : failures ? Math.min(8000, 1000 * 2 ** failures) : room?.phase === 'play' ? 900 : 2200;
     timer = setTimeout(poll, pace);
   }
   async function poll() {
@@ -79,8 +82,8 @@ export function mountParty({app, draw, read, save, tone, escapeText, tierNames, 
     asking = false;
     wait();
   }
-  document.addEventListener('visibilitychange', () => { if (!document.hidden && code) { clearTimeout(timer); poll(); } });
-  addEventListener('hashchange', () => { if (linked() && linked() !== code) location.reload(); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && code) { clearTimeout(timer); poll(); } }, until);
+  addEventListener('hashchange', () => { if (linked() && linked() !== code) location.reload(); }, until);
 
   // A room from the server. Replies can arrive out of order, so an older version is ignored.
   function take(next) {
@@ -88,7 +91,7 @@ export function mountParty({app, draw, read, save, tone, escapeText, tierNames, 
     if (room && room.code === next.code && next.v < room.v) return;
     room = next; code = next.code;
     litAt = performance.now() - (next.age ?? 0);
-    if (linked() !== code) history.replaceState(null, '', '#' + code);
+    if (!solo && linked() !== code) history.replaceState(null, '', '#' + code);
     keep(); show();
   }
   // Dropped from the room: a phone that slept through the lobby takes its seat again; otherwise it's over.
@@ -108,6 +111,7 @@ export function mountParty({app, draw, read, save, tone, escapeText, tierNames, 
     try { take(await post({action, ...more})); } catch (error) { say(error.message); }
   });
   async function exit() {
+    if (solo) return solo.quit();
     const old = code;
     clearTimeout(timer); code = null; room = null; keep();
     history.replaceState(null, '', location.pathname);
@@ -182,7 +186,7 @@ export function mountParty({app, draw, read, save, tone, escapeText, tierNames, 
         <div class="partyFoot"><button class="chip" data-party="leave">LEAVE ROOM</button></div></section>`;
       draw();
     }
-    put($('.partyCode'), `<p>${room.open ? 'PUBLIC' : 'PRIVATE'} ROOM CODE</p><strong>${room.code}</strong><div class="row"><button class="partyButton" data-party="copy">COPY LINK</button>${navigator.share ? '<button class="partyButton" data-party="share">SHARE…</button>' : ''}</div>`);
+    put($('.partyCode'), `<p>${room.open ? 'PUBLIC' : 'PRIVATE'} ROOM CODE</p><strong>${room.code}</strong><div class="row"${solo ? ' hidden' : ''}><button class="partyButton" data-party="copy">COPY LINK</button>${navigator.share ? '<button class="partyButton" data-party="share">SHARE…</button>' : ''}</div>`);
     put($('#crewCount'), `PLAYERS ${room.players.length} OF ${room.settings.size}`);
     put($('.partyCrew'), room.players.map(entry => `<li class="${entry.id === room.you ? 'you' : ''}${entry.away ? ' away' : ''}">${face(entry)}<b>${escapeText(entry.name)}</b>${entry.id === room.host ? '<small>HOST</small>' : ''}${host && entry.id !== room.you ? `<button data-remove="${entry.id}" aria-label="Remove ${escapeText(entry.name)}">×</button>` : ''}</li>`).join(''));
     put($('.partySettings'), Object.entries(settingChoices).map(([name, choices]) => host
@@ -352,7 +356,7 @@ export function mountParty({app, draw, read, save, tone, escapeText, tierNames, 
       if (age > FUSE_MIN / 1000) { const box = flask.getBoundingClientRect(); bubbles(box.left + box.width / 2, box.top + 6, 2, 8); }
     }
   }
-  setInterval(() => {
+  const beat = setInterval(() => {
     if (screen !== 'game' || !room) return;
     // The first turn begins between polls.
     if (room.age < 0 && performance.now() >= litAt) { room.age = 0; show(); } else tick();
@@ -379,7 +383,7 @@ export function mountParty({app, draw, read, save, tone, escapeText, tierNames, 
     if (reply.status === 'valid') { input.value = ''; feedback(''); }
     else if (reply.status === 'suggestion') { input.value = reply.suggestion; feedback(`<s>${shown}</s> → <strong>${escapeText(reply.suggestion)}</strong><small>submit again to confirm · or edit</small>`); }
     else if (reply.status === 'late') feedback('Too late! The flask had moved on.', true);
-    else { feedback({used: `“${shown}” was already said.`, invalid: `“${shown}” doesn’t count. Try another.`, unverified: `Could not verify “${shown}”. Try another.`}[reply.status] ?? escapeText(reply.message ?? 'Try again.'), true); input.select(); }
+    else { feedback({used: `“${shown}” was already said.`, invalid: `“${shown}” doesn’t count. Try another.`, unlisted: `“${shown}” isn’t on the list. (A real room would ask the AI.)`, unverified: `Could not verify “${shown}”. Try another.`}[reply.status] ?? escapeText(reply.message ?? 'Try again.'), true); input.select(); }
     input.focus({preventScroll: true});
   }
 
@@ -428,13 +432,17 @@ export function mountParty({app, draw, read, save, tone, escapeText, tierNames, 
     if (party === 'leave') exit();
     if (party === 'copy') copy();
     if (party === 'share') navigator.share({title: 'Buffer Party', text: 'Join my Buffer Party on ScioKrillion. Room code ' + code, url: invite()}).catch(error => { if (error.name !== 'AbortError') copy(); });
-  });
+  }, until);
   app.addEventListener('change', event => {
     const name = event.target.dataset.setting;
     if (name) act('settings', {settings: {[name]: name === 'topic' ? event.target.value : Number(event.target.value)}});
-  });
+  }, until);
 
+  // Takes the page away again, for the /dev page's other tools.
+  const close = () => { ending.abort(); clearTimeout(timer); clearInterval(beat); code = null; room = null; screen = ''; };
+  if (solo) { me.name ||= 'You'; enter({action: 'create'}); return close; }
   landing();
   // Back to the room this tab was in, unless its link names another one.
   if (seat?.code && (!linked() || linked() === seat.code)) { code = seat.code; say('Back to your room…'); poll(); }
+  return close;
 }

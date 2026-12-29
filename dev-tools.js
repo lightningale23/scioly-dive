@@ -16,7 +16,7 @@ export function mountDevTools(hooks){
     const row=rows[index];
     return typeof row==='string'?{event,prompt:row}:{event,...row};
   });
-  let chosen=day,scoresDay=day,open=false,timer;
+  let bots=4,skill='normal',chosen=day,scoresDay=day,open=false,timer;
   document.title='ScioKrillion · dev';
   const tab=document.createElement('button');
   tab.className='devTab';tab.type='button';tab.textContent='DEV';tab.setAttribute('aria-expanded','false');
@@ -39,6 +39,13 @@ export function mountDevTools(hooks){
     </dl>`;
   }
 
+  // What the solo party is doing, with the flask's hidden timer that real rooms never show.
+  function partyStatus(){
+    const s=hooks.party.status();
+    if(!s)return 'Not running.';
+    if(s.phase!=='play')return s.phase==='over'?'Game over.':'In the lobby.';
+    return `Round ${s.round} · ${s.left} left · `+(s.popsIn==null?'popped':`flask with ${esc(s.holder)} · pops in <b>${(s.popsIn/1000).toFixed(1)} s</b>${s.frozen?' (frozen)':''}`);
+  }
   function storage(){
     const rows=[];
     try{for(const key of Object.keys(localStorage).sort())if(key.startsWith('scioly-'))rows.push([key,localStorage.getItem(key).length])}catch{}
@@ -53,6 +60,15 @@ export function mountDevTools(hooks){
         <div class="devRow"><button type="button" data-dev="prev">◀</button><input type="number" data-dev="day" value="${chosen}" aria-label="Day number"><button type="button" data-dev="next">▶</button><button type="button" data-dev="today">TODAY</button></div>
         <p>Day ${chosen} · played ${dateOf(chosen)}${chosen===day?' (today)':chosen>day?' (upcoming)':' (past)'}</p>
         <div class="devRow"><button type="button" class="devGo" data-dev="play">PLAY FROM THE START</button><button type="button" data-dev="result">LAST DEV RESULT</button><button type="button" data-dev="random">RANDOM DIVE</button></div>
+      </section>
+      <section><h3>Buffer Party, solo</h3>
+        <p>The real game against bots, played in this browser. It uses no storage or AI checks, so answers that aren’t listed don’t count here.</p>
+        <div class="devRow"><select data-dev="bots" aria-label="Number of bots">${[1,2,3,4,5,6,7,8,9].map(n=>`<option value="${n}" ${n===bots?'selected':''}>${n} bot${n>1?'s':''}</option>`).join('')}</select>
+          <select data-dev="skill" aria-label="How good the bots are">${[['sharp','Never miss'],['normal','Miss sometimes'],['shaky','Miss half the time'],['silent','Never answer']].map(([value,label])=>`<option value="${value}" ${value===skill?'selected':''}>${label}</option>`).join('')}</select>
+          <button type="button" class="devGo" data-dev="party">START</button></div>
+        <p data-dev-party>${partyStatus()}</p>
+        <label><input type="checkbox" data-dev="party-freeze" ${hooks.party.status()?.frozen?'checked':''}> Freeze the flask</label>
+        <div class="devRow">${[['mine','GIVE ME THE FLASK'],['unstable','MAKE UNSTABLE'],['critical','MAKE CRITICAL'],['pop','POP NOW'],['heart','+1 HEART'],['win','WIN NOW']].map(([name,label])=>`<button type="button" data-dev="party-${name}">${label}</button>`).join('')}</div>
       </section>
       <section><h3>Clock</h3>
         <label><input type="checkbox" data-dev="freeze" ${dev.frozen!=null?'checked':''}> Freeze the round clock</label>
@@ -95,6 +111,7 @@ export function mountDevTools(hooks){
     timer=setInterval(()=>{
       if(panel.hidden||!panel.isConnected){clearInterval(timer);return}
       panel.querySelector('[data-dev-status]').innerHTML=status();
+      panel.querySelector('[data-dev-party]').innerHTML=partyStatus();
     },500);
   }
 
@@ -201,6 +218,17 @@ export function mountDevTools(hooks){
       scoresDay=action==='scores-today'?day:Math.min(day,Math.max(FIRST_DAY,scoresDay+(action==='scores-next'?1:-1)));
       loadScores();return;
     }
+    if(action==='party'){
+      await hooks.party.start({bots,skill});
+      // A wide window shows the game beside the tools; on a phone they would cover it.
+      if(innerWidth<1000)tab.click();else render();
+      return;
+    }
+    if(action.startsWith('party-')){
+      if(!hooks.party.control(action.slice(6)))panel.querySelector('[data-dev-party]').textContent='That needs a flask in play. Start a game, or wait for the next flask.';
+      else if(innerWidth<1000)tab.click();
+      return;
+    }
     if(action==='play'){tab.click();hooks.play(chosen);return}
     if(action==='random'){tab.click();hooks.play(Math.floor(Math.random()*90000)+1000);return}
     if(action==='result'){if(hooks.showResult(chosen))tab.click();else e.target.textContent='NO DEV RESULT FOR THIS DAY';return}
@@ -231,6 +259,9 @@ export function mountDevTools(hooks){
   panel.addEventListener('change',e=>{
     const what=e.target.dataset.dev;
     if(what==='day'){const value=Number(e.target.value);if(Number.isInteger(value)&&value>0&&value<100000){chosen=value;render()}}
+    if(what==='bots')bots=Number(e.target.value);
+    if(what==='skill'){skill=e.target.value;hooks.party.control('skill',skill)}
+    if(what==='party-freeze'&&!hooks.party.control('freeze',e.target.checked))e.target.checked=false;
     if(what==='scores-date'){
       for(let d=day;d>=FIRST_DAY;d--)if(dateOf(d)===e.target.value){scoresDay=d;break}
       loadScores();

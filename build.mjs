@@ -16,6 +16,9 @@ if(staticGame){
   const catalog=pagesCatalog();
   const promptOnly={name:'prompt-only-catalog',setup(b){
     b.onResolve({filter:/\/client-catalog\.js$/},()=>({path:'client-catalog',namespace:'pages-catalog'}));
+    // The solo party is for /dev, which needs the server; it would pull every answer into this bundle.
+    b.onResolve({filter:/\/party-solo\.js$/},()=>({path:'party-solo',namespace:'pages-empty'}));
+    b.onLoad({filter:/.*/,namespace:'pages-empty'},()=>({contents:'',loader:'js'}));
     b.onLoad({filter:/.*/,namespace:'pages-catalog'},()=>({contents:catalog.source,loader:'js'}));
   }};
   const bundle=await build({

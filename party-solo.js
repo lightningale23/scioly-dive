@@ -1,0 +1,97 @@
+// A one-player Buffer Party for the /dev page: the real rules (party-room.js) and the real page (party.js),
+// but the room lives in this browser and bots fill the other seats, so it costs no storage and no AI checks.
+// `post` answers the page's requests the way api/party.js does; `control` is what the DEV tab's buttons do.
+import {matchAnswer} from './matching.js';
+import {accept, advance, alive, bankFor, canAnswer, cleanSettings, isUsed, join, newRoom, remove, start, toLobby, view} from './party-room.js';
+import {buddyNames} from './party-buddies.js';
+
+// How often each kind of bot fails to answer and lets the flask run.
+export const BOT_MISSES = {sharp: 0, normal: .15, shaky: .5, silent: 1};
+
+export function soloParty({day, bots = 4, skill = 'normal', now = Date.now, random = Math.random, run = true}) {
+  const room = newRoom('TEST', false, {size: 10}, now());
+  let me = null, plan = null, frozen = null, version = 1, last = now(), loop = null;
+  const awake = at => { for (const player of room.players) player.seen = at; };
+  const shown = () => ({...view(room, me, now()), v: version, solo: true});
+  const mine = () => room.players.find(player => player.id === me);
+
+  // One step of time: the flask's timer, then whichever bot is holding it.
+  function step() {
+    const at = now(), passed = at - last;
+    last = at;
+    awake(at);
+    if (frozen && room.phase === 'play' && !room.pop && at > room.litAt) { room.litAt += passed; room.popAt += passed; if (plan) plan.at += passed; }
+    if (advance(room, at, day, random)) version++;
+    if (room.phase !== 'play' || room.pop || room.holder === me) { plan = null; return; }
+    if (plan?.turn !== room.turn) plan = {turn: room.turn, at: Math.max(at, room.litAt) + 1200 + random() * 3300, miss: random() < BOT_MISSES[skill]};
+    if (plan.miss || at < plan.at) return;
+    // Bots name listed answers, never the Krillion.
+    const open = bankFor(room).filter(entry => entry.points < 100 && !isUsed(room, entry.canonical));
+    if (!open.length) return;
+    accept(room, open[Math.floor(random() * open.length)], at);
+    version++;
+  }
+  function answer({answer, turn}) {
+    const at = now(), typed = String(answer).trim();
+    if (!canAnswer(room, me, turn, at)) return {status: 'late'};
+    const {match, suggestion} = matchAnswer(bankFor(room), typed, room.prompt);
+    if (suggestion) return {status: 'suggestion', suggestion};
+    if (!match) return {status: 'unlisted'};
+    if (isUsed(room, match.canonical)) return {status: 'used'};
+    accept(room, match, at);
+    return {status: 'valid'};
+  }
+  const acts = {
+    create({name, buddy}) {
+      const at = now();
+      me = join(room, {key: 'me', name, buddy}, at).id;
+      for (let i = 1; i <= Math.min(9, Math.max(1, bots)); i++) {
+        const face = (buddy + i) % buddyNames.length;
+        join(room, {key: 'bot' + i, name: buddyNames[face] + ' bot', buddy: face}, at);
+      }
+      start(room, at, day, random);
+    },
+    state() {},
+    start() { if (room.phase === 'lobby') start(room, now(), day, random); },
+    again() { if (room.phase === 'over') toLobby(room, now()); },
+    settings({settings}) {
+      const next = cleanSettings(settings, room.settings);
+      if (room.phase === 'lobby') room.settings = {...next, size: Math.max(next.size, room.players.length)};
+    },
+    remove({id}) { if (room.phase === 'lobby' && id !== me) remove(room, id, now()); },
+  };
+  async function post(body) {
+    step();
+    const reply = body.action === 'answer' ? answer(body) : null;
+    if (!reply) acts[body.action]?.(body);
+    if (body.action !== 'state') version++;
+    return reply ? {...reply, room: shown()} : shown();
+  }
+
+  // Makes the flask look `seconds` old, with at least six more to watch it.
+  const age = seconds => { const at = now(); room.litAt = at - seconds * 1000; room.popAt = Math.max(room.popAt, at + 6000); };
+  const controls = {
+    unstable: () => age(10), critical: () => age(20),
+    pop() { frozen = false; room.litAt = Math.min(room.litAt, now()); room.popAt = now(); },
+    mine() { if (mine()?.hearts > 0) { room.holder = me; room.turn++; room.checks = 0; room.popAt = Math.max(room.popAt, now() + 8000); } },
+    heart() { if (mine()?.hearts > 0) mine().hearts++; },
+    // Leaves one bot on its last heart, holding a flask that pops now.
+    win() { for (const player of alive(room)) if (player.id !== me) player.hearts = 0; const [bot] = room.players.filter(player => player.id !== me); if (mine()?.hearts > 0 && bot) { bot.hearts = 1; room.holder = bot.id; room.turn++; controls.pop(); } },
+  };
+  // Returns whether the button did anything: most need a flask in play.
+  function control(name, value) {
+    step();
+    if (name === 'skill') { if (Object.hasOwn(BOT_MISSES, value)) { skill = value; plan = null; } return true; }
+    if (name === 'freeze') { frozen = Boolean(value); return true; }
+    if (room.phase !== 'play' || room.pop || !Object.hasOwn(controls, name)) return false;
+    controls[name]();
+    version++;
+    step();
+    return true;
+  }
+  // For the DEV tab only: this is the hidden timer.
+  const status = () => ({phase: room.phase, round: room.round, frozen: Boolean(frozen), holder: room.players.find(player => player.id === room.holder)?.name ?? null,
+    popsIn: room.phase === 'play' && !room.pop ? Math.max(0, room.popAt - now()) : null, left: alive(room).length});
+  if (run) loop = setInterval(step, 150);
+  return {post, control, status, step, room, stop: () => clearInterval(loop)};
+}

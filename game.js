@@ -98,6 +98,7 @@ async function api(body){
 }
 
 const packScenes=['🌿','🪐','⚡','💧','💎'];
+const partyHooks=()=>({app,draw,read,save,tone,escapeText,tierNames,tierColors,eventEmoji,chip,link:new URL('buffer-party',siteRoot).href});
 function home(){
  state='home';
  document.body.classList.toggle('surface',route==='/'||endless);
@@ -106,7 +107,7 @@ function home(){
  }else if(route==='/packs'){
    app.innerHTML='<div class="packs"><div class="packHeader"><h1 class="wordmark">SCIOKRILLION</h1><p class="eyebrow">THEMED PACKS · BEYOND THE DAILY DIVE</p></div><div class="cards">'+packs.map(([title,desc,icon,color],i)=>'<button class="card" data-action="pack-'+i+'" style="--accent:'+color+'">'+(i===0?'<span class="packBanner">OPEN PRACTICE <small>Start here with the field notebook</small></span>':'')+'<span class="art art-'+i+'" role="img" aria-label="'+title+' illustration">'+packScenes[i]+'</span><span class="cardText"><strong>'+title+'</strong><small>'+desc+'</small><em>START PRACTICE →</em></span></button>').join('')+'</div><section class="packLinks"><div><h2>Past dives</h2><p>Take another dive and review your answers.</p></div>'+chip('/archive','ARCHIVE ⟲')+'<div><h2>Unlimited practice</h2><p>Start another seven-event dive.</p></div>'+chip('/unlimited/classic','UNLIMITED ∞')+'</section><div class="packReturn">'+chip('/','← TODAY’S DIVE')+'</div></div>';
  }else if(partyRoute){
-   mountParty({app,draw,read,save,tone,escapeText,tierNames,tierColors,eventEmoji,chip,link:new URL('buffer-party',siteRoot).href});
+   mountParty(partyHooks());
  }else{
    const completed=!endless&&!devMode&&read('daily-'+day,null);
    app.innerHTML='<section class="hero"><h1 class="wordmark">SCIOKRILLION</h1><h2>'+(endless?'THE ENDLESS DIVE':'THE DAILY DIVE')+'</h2>'+(endless?'':'<p class="diveDate">'+escapeText(diveDate(day).toUpperCase())+'</p>')+'<p>7 events · 25 seconds each · rarer answers sink deeper</p></section><section class="launch"><div class="disclosure">'+(endless?button('OPEN THE DIVE LOG ∞','log','logToggle'):'<details class="inlineHelp"><summary>HOW TO PLAY</summary><div class="helpCard"><p>'+help+'</p><ol class="helpSteps"><li>Read the event prompt.</li><li>Type one answer or skip the round.</li><li>Review examples and continue your descent.</li></ol></div></details>')+'<span class="depthLabel">0m · SURFACE ZONE</span></div><div class="launchNote">'+oceanFacts[0]+'</div>'+(!endless&&partyShown?'<a class="partyLink" href="'+sitePath('/buffer-party')+'"><span aria-hidden="true">🧪</span> BUFFER PARTY <small>PLAY WITH FRIENDS</small></a>':'')+button(completed?'VIEW TODAY’S RESULTS':'<span class="hop">▼</span> BEGIN DESCENT <span class="hop">▼</span>',completed?'today-results':'start','action start')+(completed?countdown():'')+'<div class="foot"><span>'+(endless?'ENDLESS PRACTICE':'2027 RULES · DIVISION C · GRADES 9\u201312')+'</span>'+(dailyOnly?'':'<ul class="links" aria-label="Practice modes"><li>'+chip('/archive','ARCHIVE ⟲')+'</li>'+(endless?'<li>'+chip('/','TODAY’S DIVE')+'</li>':'<li>'+chip('/packs','THEMED PACKS')+'</li><li>'+chip('/unlimited/classic','UNLIMITED ∞')+'</li>')+'</ul>')+'</div></section>';
@@ -1026,14 +1027,27 @@ function devGate(message=''){
 }
 if(devMode)unlockDev();
 else start();
+// A one-player Buffer Party against bots for /dev, in place of whatever was on the page. Nothing leaves the browser.
+let soloGame=null;
+function closeSolo(){soloGame?.close();soloGame?.stop();soloGame=null}
+async function startSolo(options){
+ const {soloParty}=await import('./party-solo.js');
+ closeSolo();
+ clearInterval(timer);state='home';motion.ascent=null;
+ document.body.classList.remove('surface');
+ const game=soloGame=soloParty({day,...options});
+ game.quit=()=>{closeSolo();home()};
+ game.close=mountParty({...partyHooks(),solo:game});
+}
 function mountDevTools(mount){mount({
  day,dev,loadBank,tierNames,tierColors,selection,events,dailyStart,playDay,judgeUrl,curveMarkup,bearings,
  guestApi:()=>import('./guest-api.js').then(module=>module.guestApi),
  build:typeof __BUILD__==='string'?__BUILD__:'unbundled',
  lock:()=>devPost({action:'dev-logout'}).finally(()=>location.reload()),
  view:()=>({state,seed,round,deadline,mode,score,answers:answers.length}),
- play:diveSeed=>{try{localStorage.removeItem(progressKey(diveSeed))}catch{}begin(diveSeed,'Daily')},
- showResult:d=>{const result=read('daily-'+d,null);if(result)results(result);return Boolean(result)},
+ party:{start:startSolo,control:(name,value)=>soloGame?.control(name,value)??false,status:()=>soloGame?.status()??null},
+ play:diveSeed=>{closeSolo();try{localStorage.removeItem(progressKey(diveSeed))}catch{}begin(diveSeed,'Daily')},
+ showResult:d=>{const result=read('daily-'+d,null);if(result){closeSolo();results(result)}return Boolean(result)},
  expire:()=>{if(state==='play'||state==='descending'){dev.frozen=null;deadline=Date.now()}},
  server:()=>api(),
  resetCode:()=>devPost({action:'dev-reset-code'}).then(response=>response.ok?response.json():Promise.reject(new Error('HTTP '+response.status))),
