@@ -1,0 +1,251 @@
+// Buffer Party's rooms. The page polls `state` about once a second while a game runs; everything else is a
+// player's action. A room is one JSON value in storage, changed only by change(), which saves nothing if
+// someone else saved first and tries again, so two requests at once can't undo each other.
+// Storage requests are the scarce resource (Upstash's free plan has a monthly limit, shared with the Daily's
+// scores): each server instance reuses a room it read less than READ_FOR ago, a room expires 30 minutes
+// after its last real action however long its tabs stay open, and only so many can open a day.
+// Environment (all optional): PARTY_DAILY_ROOMS (default 40), PARTY_JUDGE_LIMIT (default 120 AI checks a day).
+import {randomInt} from 'node:crypto';
+import {matchAnswer} from '../matching.js';
+import {isClosedList} from '../catalog-data/closed-lists.js';
+import {partyOpen} from '../features.js';
+import {data, hash, swap, today} from '../dive-storage.js';
+import {judgeAnswer, judgeConfigured, judgmentKey, ruling} from '../judge.js';
+import {accept, advance, bankFor, canAnswer, cleanSettings, isUsed, join, leave, newRoom, pause, release, remove, start, toLobby, view, HOLD} from '../party-room.js';
+
+const READ_FOR = 700, IDLE = 1800, LIST_FOR = 300000, SEEN_EVERY = 15000, AI_PER_TURN = 2;
+const dailyRooms = Number(process.env.PARTY_DAILY_ROOMS || 40), judgeLimit = Number(process.env.PARTY_JUDGE_LIMIT || 120);
+const LETTERS = 'BCDFGHJKLMNPQRSTVWXZ'; // no vowels, so a code never spells a word
+const newCode = () => Array.from({length: 4}, () => LETTERS[randomInt(LETTERS.length)]).join('');
+const roomKey = code => 'party:' + code;
+
+const recent = new Map(); // code -> {room, at}
+function remember(code, room) {
+  if (recent.size > 200) recent.clear();
+  recent.set(code, {room, at: Date.now()});
+}
+async function load(code) {
+  const text = await data('GET', roomKey(code));
+  return text ? JSON.parse(text) : null;
+}
+const glance = async code => {
+  const kept = recent.get(code);
+  if (kept && Date.now() - kept.at < READ_FOR) return kept.room;
+  const room = await load(code);
+  remember(code, room);
+  return room;
+};
+// Loads a room, brings it up to date, lets `act` change it and saves it. `act` returns the reply, and may
+// return {skip: true} to say it changed nothing. Returns null when the room is gone.
+async function change(code, act) {
+  for (let attempt = 0; attempt < 8; attempt++) {
+    const room = await load(code);
+    if (!room) { remember(code, null); return null; }
+    const now = Date.now(), before = room.version;
+    const moved = advance(room, now, today());
+    const result = act(room, now) ?? {};
+    if (!moved && result.skip) { remember(code, room); return {room, ...result}; }
+    room.version = before + 1;
+    const left = Math.ceil((room.activeAt - now) / 1000) + IDLE;
+    if (await swap(roomKey(code), before, room, Math.max(1, room.players.length ? left : 1))) {
+      remember(code, room);
+      if (room.open) await list(room, now);
+      return {room, ...result};
+    }
+    await new Promise(resolve => setTimeout(resolve, 15 + randomInt(60)));
+  }
+  throw new Error('Room is busy');
+}
+
+// Public rooms waiting for players: {code: {n, size, topic, hearts, at}}, one shared value.
+const listKey = 'party-list';
+let listed = {rooms: {}, at: 0};
+async function readList() {
+  const text = await data('GET', listKey);
+  const {version = 0, rooms = {}} = text ? JSON.parse(text) : {};
+  const now = Date.now();
+  return {version, rooms: Object.fromEntries(Object.entries(rooms).filter(([, room]) => now - room.at < LIST_FOR))};
+}
+const shownList = () => Object.entries(listed.rooms).map(([code, {n, size, topic, hearts}]) => ({code, n, size, topic, hearts}));
+async function list(room, now) {
+  const waiting = room.phase === 'lobby' && room.players.length > 0;
+  const mark = waiting ? room.players.length + ':' + JSON.stringify(room.settings) : '';
+  const kept = marks.get(room.code);
+  if (kept && kept.mark === mark && (!waiting || now - kept.at < 120000)) return;
+  if (marks.size > 500) marks.clear();
+  marks.set(room.code, {mark, at: now});
+  for (let attempt = 0; attempt < 6; attempt++) {
+    const {version, rooms} = await readList();
+    if (waiting) rooms[room.code] = {n: room.players.length, size: room.settings.size, topic: room.settings.topic, hearts: room.settings.hearts, at: now};
+    else delete rooms[room.code];
+    if (await swap(listKey, version, {version: version + 1, rooms}, 3600)) { listed = {rooms, at: Date.now()}; return; }
+  }
+}
+const marks = new Map();
+
+async function under(key, limit, seconds) {
+  const count = Number(await data('INCR', key));
+  if (count === 1) await data('EXPIRE', key, seconds);
+  return count <= limit;
+}
+class Refusal extends Error { constructor(code, message) { super(message); this.code = code; } }
+
+async function create(open, body, key) {
+  if (!await under('party-rooms:' + today(), dailyRooms, 172800)) throw new Refusal(429, 'All of today’s rooms are taken. Join a friend’s room, or try again after midnight Pacific time.');
+  for (let attempt = 0; attempt < 8; attempt++) {
+    const now = Date.now(), room = newRoom(newCode(), open, body.settings, now);
+    const player = join(room, {...body, key}, now);
+    room.version = 1;
+    if (!await swap(roomKey(room.code), 0, room, IDLE)) continue;
+    remember(room.code, room);
+    if (open) await list(room, now);
+    return view(room, player.id, now);
+  }
+  throw new Error('No free code');
+}
+async function enter(code, body, key) {
+  const done = await change(code, (room, now) => {
+    if (room.removed.includes(key)) return {removed: true, skip: true};
+    const player = join(room, {...body, key}, now);
+    return player ? {id: player.id} : {full: true, skip: true};
+  });
+  if (!done) throw new Refusal(404, 'No room has that code. It may have closed.');
+  if (done.removed) throw new Refusal(403, 'The host took you out of that room.');
+  if (done.full) throw new Refusal(409, 'That room is full.');
+  return view(done.room, done.id, Date.now());
+}
+
+// Judges one answer from the player holding the flask.
+async function answer(code, key, {answer, turn}) {
+  const typed = answer.trim(), missed = status => ({skip: true, status});
+  // The list decides first, inside one change.
+  const settle = (room, id, now, entry) => isUsed(room, entry.canonical) ? missed('used') : (accept(room, entry, now), {status: 'valid'});
+  const first = await change(code, (room, now) => {
+    const me = room.players.find(player => player.key === key);
+    if (!me) return missed('gone');
+    if (room.hold || !canAnswer(room, me.id, turn, now)) return missed('late');
+    const {match, suggestion} = matchAnswer(bankFor(room), typed, room.prompt);
+    if (match) return settle(room, me.id, now, match);
+    if (suggestion) return {...missed('suggestion'), suggestion};
+    if (isUsed(room, typed)) return missed('used');
+    return missed(isClosedList(room.prompt) ? 'invalid' : 'unlisted');
+  });
+  if (!first || first.status !== 'unlisted') return first;
+  // Then a verdict the AI has already given, for the Daily or another party, and last a new one. The flask's
+  // timer stops while the AI thinks, at most twice a turn so nobody can stall.
+  const {prompt} = first.room, cacheKey = judgmentKey(hash, prompt, typed);
+  let verdict = await data('GET', cacheKey), held = false;
+  if (verdict == null && judgeConfigured() && first.room.checks < AI_PER_TURN && await under('party-judge:' + today(), judgeLimit, 172800)) {
+    const paused = await change(code, (room, now) => {
+      const me = room.players.find(player => player.key === key);
+      if (!me || room.hold || room.checks >= AI_PER_TURN || !canAnswer(room, me.id, turn, now)) return missed('late');
+      pause(room, now);
+    });
+    if (!paused || paused.status === 'late') return paused;
+    held = true;
+    try {
+      verdict = await Promise.race([judgeAnswer(prompt, typed), new Promise((_, fail) => setTimeout(() => fail(new Error('slow')), HOLD - 1500).unref?.())]);
+      if (verdict != null) await data('SET', cacheKey, verdict, 'NX');
+    } catch { verdict = null; }
+  }
+  return change(code, (room, now) => {
+    if (held) release(room, now);
+    const same = room.players.find(player => player.key === key);
+    const say = (status, more) => ({status, skip: !held, ...more});
+    if (!same || !canAnswer(room, same.id, turn, now)) return say('late');
+    if (verdict == null) return say('unverified');
+    const {points, suggestion} = ruling(verdict, {bank: bankFor(room), prompt, answer: typed});
+    if (suggestion) return say('suggestion', {suggestion});
+    if (!points) return say('invalid');
+    accept(room, {canonical: typed, points, judged: true}, now);
+    return {status: 'valid', points};
+  }).then(async done => {
+    // A newly accepted answer joins the log that `npm run accepted` reads.
+    if (held && done?.points) await data('ZADD', 'accepted:' + today(), 'NX', Date.now(), JSON.stringify({prompt, answer: typed, points: done.points})).catch(() => {});
+    if (done?.suggestion) await data('SET', judgmentKey(hash, prompt, done.suggestion), String(verdict).split('>')[0], 'NX');
+    return done;
+  });
+}
+
+export default async function handler(req, res) {
+  const reply = (code, value) => {
+    res.statusCode = code;
+    res.setHeader('Content-Type', 'application/json');
+    res.setHeader('Cache-Control', 'no-store');
+    res.end(JSON.stringify(value));
+  };
+  try {
+    if (!partyOpen) return reply(404, {error: 'Buffer Party is closed right now.'});
+    if (req.method !== 'POST') return reply(405, {error: 'Method unavailable'});
+    if (!(req.headers['content-type'] || '').startsWith('application/json')) return reply(415, {error: 'JSON required'});
+    let body = req.body;
+    if (typeof body === 'string') body = JSON.parse(body);
+    if (!body || typeof body !== 'object') return reply(400, {error: 'Invalid request'});
+    const {action} = body, code = String(body.code ?? '').toUpperCase();
+    if (action === 'list') {
+      if (Date.now() - listed.at > 5000) listed = {rooms: (await readList()).rooms, at: Date.now()};
+      return reply(200, {rooms: shownList()});
+    }
+    // A player is a random key their tab made up; only its hash is stored, and it is never shown to others.
+    if (typeof body.key !== 'string' || !/^[\da-f-]{36}$/.test(body.key)) return reply(400, {error: 'Invalid request'});
+    const key = hash(body.key).slice(0, 24);
+    const address = hash(String(req.headers['x-forwarded-for'] || req.socket?.remoteAddress || '').split(',')[0].trim());
+    if (['create', 'join', 'quick'].includes(action)) {
+      // Generous, since a whole school can share one address.
+      if (!await under('party-tries:' + address, 80, 600)) return reply(429, {error: 'Too many tries. Wait a few minutes.'});
+      if (action === 'create') return reply(200, await create(body.open === true, body, key));
+      if (action === 'quick') {
+        const {rooms} = await readList();
+        for (const [waiting] of Object.entries(rooms).filter(([, room]) => room.n < room.size).sort((a, b) => b[1].n - a[1].n).slice(0, 4)) {
+          const seat = await enter(waiting, body, key).catch(error => { if (error instanceof Refusal) return null; throw error; });
+          if (seat) return reply(200, seat);
+        }
+        return reply(200, await create(true, {...body, settings: undefined}, key));
+      }
+    }
+    if (!/^[A-Z]{4}$/.test(code)) return reply(400, {error: 'A room code is four letters.'});
+    if (action === 'join') return reply(200, await enter(code, body, key));
+
+    const mine = room => room?.players.find(player => player.key === key);
+    if (action === 'state') {
+      let room = await glance(code), me = mine(room);
+      const now = Date.now();
+      // Most polls only read. One saves when something is due, or to say this player is still here.
+      if (me && (now - me.seen > SEEN_EVERY || advance(structuredClone(room), now, today()))) {
+        const done = await change(code, (fresh, at) => {
+          const player = mine(fresh);
+          if (player && at - player.seen > SEEN_EVERY) { player.seen = at; return {}; }
+          return {skip: true};
+        });
+        room = done?.room; me = mine(room);
+      }
+      return reply(200, me ? view(room, me.id, Date.now()) : {gone: true});
+    }
+    if (action === 'answer') {
+      if (typeof body.answer !== 'string' || !body.answer.trim() || body.answer.length > 80 || !Number.isInteger(body.turn)) return reply(400, {error: 'Invalid answer'});
+      const done = await answer(code, key, body), me = mine(done?.room);
+      if (!me) return reply(200, {gone: true});
+      return reply(200, {status: done.status, suggestion: done.suggestion, room: view(done.room, me.id, Date.now())});
+    }
+    const acts = {
+      leave: (room, me, now) => leave(room, me.id, now),
+      start: (room, me, now) => { if (room.phase === 'lobby' && room.host === me.id) start(room, now, today()); },
+      // In a public room anyone can call the next game, since the host is a stranger who may be gone.
+      again: (room, me, now) => { if (room.phase === 'over' && (room.open || room.host === me.id)) toLobby(room, now); },
+      settings: (room, me, now) => {
+        if (room.phase !== 'lobby' || room.host !== me.id) return;
+        const next = cleanSettings(body.settings, room.settings);
+        room.settings = {...next, size: Math.max(next.size, room.players.length)}; room.activeAt = now;
+      },
+      remove: (room, me, now) => { if (room.phase !== 'play' && room.host === me.id && body.id !== me.id) remove(room, body.id, now); },
+    };
+    if (!Object.hasOwn(acts, action)) return reply(400, {error: 'Invalid request'});
+    const done = await change(code, (room, now) => { const me = mine(room); if (!me) return {skip: true}; me.seen = now; acts[action](room, me, now); });
+    const me = mine(done?.room);
+    return reply(200, me ? view(done.room, me.id, Date.now()) : {gone: true});
+  } catch (error) {
+    if (error instanceof Refusal) return reply(error.code, {error: error.message});
+    console.error('Buffer Party failed:', error.message);
+    return reply(503, {error: 'The party server did not answer. Try again.'});
+  }
+}

@@ -25,7 +25,7 @@ Run `npm test` to check accepted spellings, typo handling, obvious-answer lists,
 
 ## Daily-only mode and adding answers
 
-`features.js` sets `dailyOnly = true`, so the site offers only the Daily Dive while the answer lists are filled in. Old Unlimited, Archive, Packs and Party links open the Daily Dive, and the server refuses those modes. Set it to `false` to bring them back.
+`features.js` sets `dailyOnly = true`, so the site offers only the Daily Dive and Buffer Party (`partyOpen`, multiplayer at `/buffer-party`) while the answer lists are filled in. Old Unlimited, Archive and Packs links open the Daily Dive, and the server refuses those modes. Set it to `false` to bring them back.
 
 Run `npm run upcoming -- 7` to print the next seven days of Daily prompts with their current answers. Add missing answers directly to the prompt's list in `catalog-data/specialist-prompts*.js`, then run `npm run familiarity` and `npm test`.
 

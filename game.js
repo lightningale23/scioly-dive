@@ -1,11 +1,12 @@
 import {inject} from '@vercel/analytics';
 import {selection} from './selection.js';
 import {events,packs} from './client-catalog.js';
-import {dailyOnly,modeAllowed,judgeUrl} from './features.js';
+import {dailyOnly,modeAllowed,judgeUrl,partyOpen} from './features.js';
 import {dailyDay,dailyStart,playDay} from './daily-clock.js';
 import {drawDeepObjects,drawSkyObjects,drawKrill} from './scene-art.js';
 import {drawDrifters,drawBoatTelescope,drawBuoy,drawKelp,drawCrystal,drawMolecules,drawSonar,drawSplash,splashWave,drawBubble,drawUnderLight,drawStreaks,drawVents} from './scene-fx.js';
 import {tally,standing,curveMarkup} from './score-curve.js';
+import {mountParty} from './party.js';
 import {fxOn,setFx,burst,bubbles,floatText,flash,rain,shake,startAmbient,setWaterline} from './fx.js';
 
 // Initialize Vercel Web Analytics
@@ -17,7 +18,10 @@ dialog.remove();
 const siteRoot=new URL('./',import.meta.url);
 const sitePath=path=>new URL(path.slice(1),siteRoot).pathname;
 const requestedRoute=('/'+location.pathname.slice(siteRoot.pathname.length)).replace(/\/$/,'')||'/';
-// Old Unlimited, Archive, Packs and Party links open the Daily Dive while those modes are paused.
+// Buffer Party (party.js) needs the game server, so the static build leaves it out. /party was its preview's address.
+const partyShown=partyOpen&&!document.documentElement.hasAttribute('data-static-game');
+const partyRoute=partyShown&&['/buffer-party','/party'].includes(requestedRoute);
+// Old Unlimited, Archive and Packs links open the Daily Dive while those modes are paused.
 // The unlisted /dev page (dev-tools.js) is the real game with troubleshooting tools: it keeps its own
 // saves, so the Daily can be replayed there without touching this browser's real results or streak.
 const devMode=requestedRoute==='/dev';
@@ -26,7 +30,7 @@ if(devMode){
  addEventListener('error',e=>dev.errors.push(new Date().toISOString().slice(11,19)+' '+(e.message||'error')+(e.filename?' @ '+e.filename.split('/').pop()+':'+e.lineno:'')));
  addEventListener('unhandledrejection',e=>dev.errors.push(new Date().toISOString().slice(11,19)+' rejection: '+(e.reason?.message||String(e.reason))));
 }
-const route=dailyOnly||devMode?'/':requestedRoute;
+const route=partyRoute?'/buffer-party':dailyOnly||devMode?'/':requestedRoute;
 const endless=route==='/unlimited/classic';
 const day=dailyDay();
 // Saves forwarded from the old addresses: GitHub Pages (pages-redirect/index.html) and scioly-dive.vercel.app
@@ -94,27 +98,6 @@ async function api(body){
 }
 
 const packScenes=['🌿','🪐','⚡','💧','💎'];
-const crew=['Puffer','Skate','Squid','Angler','Crab','Nautilus','Jelly','Ray','Isopod'];
-
-function partyPreview(){
- const disabledButtons=labels=>labels.map(label=>'<button class="small" disabled>'+label+'</button>').join('');
- return `<section class="partyPreview">
-   <div class="partyIntro"><div class="wordmark" aria-hidden="true">SCIOKRILLION</div><h1>PUFFER PARTY</h1><p>Practice together in a future update.</p><p>Take turns naming an answer and passing the puffer before time runs out.</p><div class="partyFish" role="img" aria-label="Pufferfish">🐡</div></div>
-   <div class="partyLayout">
-    <div class="partyForms">
-     <section class="partyPanel"><div class="partyHeading"><h2>WHO'S PLAYING</h2><h3><button class="small" data-panel="party-help">HOW TO PLAY</button></h3></div>
-      <label for="partyName">YOUR NAME</label><input id="partyName" placeholder="Name your diver" disabled>
-      <ul class="crew">${crew.map((name,i)=>`<li><span aria-hidden="true">${['🐡','🐟','🦑','🐠','🦀','🐚','🪼','🌊','🦐'][i]}</span>${name}</li>`).join('')}</ul>
-     </section>
-     <section class="partyPanel"><h2>PLAY NOW</h2><div class="partyChoices">${disabledButtons(['1v1','3 players','4–6','8–10'])}</div></section>
-     <div class="partyChoices"><section class="partyPanel"><h2>HOST</h2><button class="small" disabled>Create lobby</button></section><section class="partyPanel"><h2>JOIN BY CODE</h2><button class="small" disabled>Join room</button></section></div>
-     <label for="roomCode">ROOM CODE</label><input id="roomCode" placeholder="Enter a code" disabled>
-    </div>
-    <section class="partyPanel publicRooms"><h2>PUBLIC ROOMS</h2><p>Public lobbies will appear here when multiplayer opens.</p>${chip('/','← TODAY’S DIVE')}</section>
-   </div>
- </section>`;
-}
-
 function home(){
  state='home';
  document.body.classList.toggle('surface',route==='/'||endless);
@@ -122,11 +105,11 @@ function home(){
    app.innerHTML='<section class="center archive"><div class="sigil" role="img" aria-label="Dive history">⟲</div><h1>THE DIVE ARCHIVE</h1><a class="action archiveAction" href="'+sitePath('/unlimited/classic')+'">OPEN UNLIMITED ∞</a><p>Practice across seven events in the ocean or revisit a past dive here on this device.</p><details><summary>Browse past dives</summary><ul>'+[1,2,3,4,5,6,7].map(i=>'<li>'+button(new Date(playDay(day-i)*86400000).toISOString().slice(0,10),'archive-'+i).replace('<button ', '<button aria-label="Start '+new Date(playDay(day-i)*86400000).toISOString().slice(0,10)+' dive" ')+'</li>').join('')+'</ul></details></section>';
  }else if(route==='/packs'){
    app.innerHTML='<div class="packs"><div class="packHeader"><h1 class="wordmark">SCIOKRILLION</h1><p class="eyebrow">THEMED PACKS · BEYOND THE DAILY DIVE</p></div><div class="cards">'+packs.map(([title,desc,icon,color],i)=>'<button class="card" data-action="pack-'+i+'" style="--accent:'+color+'">'+(i===0?'<span class="packBanner">OPEN PRACTICE <small>Start here with the field notebook</small></span>':'')+'<span class="art art-'+i+'" role="img" aria-label="'+title+' illustration">'+packScenes[i]+'</span><span class="cardText"><strong>'+title+'</strong><small>'+desc+'</small><em>START PRACTICE →</em></span></button>').join('')+'</div><section class="packLinks"><div><h2>Past dives</h2><p>Take another dive and review your answers.</p></div>'+chip('/archive','ARCHIVE ⟲')+'<div><h2>Unlimited practice</h2><p>Start another seven-event dive.</p></div>'+chip('/unlimited/classic','UNLIMITED ∞')+'</section><div class="packReturn">'+chip('/','← TODAY’S DIVE')+'</div></div>';
- }else if(route==='/party'){
-   app.innerHTML=partyPreview();
+ }else if(partyRoute){
+   mountParty({app,draw,read,save,tone,escapeText,tierNames,tierColors,eventEmoji,chip,link:new URL('buffer-party',siteRoot).href});
  }else{
    const completed=!endless&&!devMode&&read('daily-'+day,null);
-   app.innerHTML='<section class="hero"><h1 class="wordmark">SCIOKRILLION</h1><h2>'+(endless?'THE ENDLESS DIVE':'THE DAILY DIVE')+'</h2>'+(endless?'':'<p class="diveDate">'+escapeText(diveDate(day).toUpperCase())+'</p>')+'<p>7 events · 25 seconds each · rarer answers sink deeper</p></section><section class="launch"><div class="disclosure">'+(endless?button('OPEN THE DIVE LOG ∞','log','logToggle'):'<details class="inlineHelp"><summary>HOW TO PLAY</summary><div class="helpCard"><p>'+help+'</p><ol class="helpSteps"><li>Read the event prompt.</li><li>Type one answer or skip the round.</li><li>Review examples and continue your descent.</li></ol></div></details>')+'<span class="depthLabel">0m · SURFACE ZONE</span></div><div class="launchNote">'+oceanFacts[0]+'</div>'+(!endless&&!dailyOnly?'<a class="partyLink" href="'+sitePath('/party')+'"><span role="img" aria-label="Pufferfish">🐡</span> PUFFER PARTY <small>PREVIEW</small></a>':'')+button(completed?'VIEW TODAY’S RESULTS':'<span class="hop">▼</span> BEGIN DESCENT <span class="hop">▼</span>',completed?'today-results':'start','action start')+(completed?countdown():'')+'<div class="foot"><span>'+(endless?'ENDLESS PRACTICE':'2027 RULES · DIVISION C · GRADES 9\u201312')+'</span>'+(dailyOnly?'':'<ul class="links" aria-label="Practice modes"><li>'+chip('/archive','ARCHIVE ⟲')+'</li>'+(endless?'<li>'+chip('/','TODAY’S DIVE')+'</li>':'<li>'+chip('/packs','THEMED PACKS')+'</li><li>'+chip('/unlimited/classic','UNLIMITED ∞')+'</li>')+'</ul>')+'</div></section>';
+   app.innerHTML='<section class="hero"><h1 class="wordmark">SCIOKRILLION</h1><h2>'+(endless?'THE ENDLESS DIVE':'THE DAILY DIVE')+'</h2>'+(endless?'':'<p class="diveDate">'+escapeText(diveDate(day).toUpperCase())+'</p>')+'<p>7 events · 25 seconds each · rarer answers sink deeper</p></section><section class="launch"><div class="disclosure">'+(endless?button('OPEN THE DIVE LOG ∞','log','logToggle'):'<details class="inlineHelp"><summary>HOW TO PLAY</summary><div class="helpCard"><p>'+help+'</p><ol class="helpSteps"><li>Read the event prompt.</li><li>Type one answer or skip the round.</li><li>Review examples and continue your descent.</li></ol></div></details>')+'<span class="depthLabel">0m · SURFACE ZONE</span></div><div class="launchNote">'+oceanFacts[0]+'</div>'+(!endless&&partyShown?'<a class="partyLink" href="'+sitePath('/buffer-party')+'"><span aria-hidden="true">🧪</span> BUFFER PARTY <small>PLAY WITH FRIENDS</small></a>':'')+button(completed?'VIEW TODAY’S RESULTS':'<span class="hop">▼</span> BEGIN DESCENT <span class="hop">▼</span>',completed?'today-results':'start','action start')+(completed?countdown():'')+'<div class="foot"><span>'+(endless?'ENDLESS PRACTICE':'2027 RULES · DIVISION C · GRADES 9\u201312')+'</span>'+(dailyOnly?'':'<ul class="links" aria-label="Practice modes"><li>'+chip('/archive','ARCHIVE ⟲')+'</li>'+(endless?'<li>'+chip('/','TODAY’S DIVE')+'</li>':'<li>'+chip('/packs','THEMED PACKS')+'</li><li>'+chip('/unlimited/classic','UNLIMITED ∞')+'</li>')+'</ul>')+'</div></section>';
    // The note under the waterline cycles through ocean facts.
    const note=app.querySelector('.launchNote');let fact=0;
    clearInterval(factTimer);
@@ -583,18 +566,17 @@ function tone(frequency){
 
 function panel(name){
  document.querySelectorAll('header [aria-expanded]').forEach(control=>control.setAttribute('aria-expanded',String(control.dataset.panel===name)));
- const allMenu=[['↓','DAILY DIVE','/'],['∞','UNLIMITED','/unlimited/classic'],['≈','PUFFER PARTY','/party'],['⟲','ARCHIVE','/archive'],['▦','THEMED PACKS','/packs'],['♟','WARDROBE','wardrobe'],['⚙','SETTINGS','settings'],['?','HOW TO PLAY','help'],['≋','DIVE LOG','log']];
- const menu=allMenu.filter(([,,target])=>!dailyOnly||!target.startsWith('/')||target==='/');
+ const allMenu=[['↓','DAILY DIVE','/'],['∞','UNLIMITED','/unlimited/classic'],['≈','BUFFER PARTY','/buffer-party'],['⟲','ARCHIVE','/archive'],['▦','THEMED PACKS','/packs'],['♟','WARDROBE','wardrobe'],['⚙','SETTINGS','settings'],['?','HOW TO PLAY','help'],['≋','DIVE LOG','log']];
+ const menu=allMenu.filter(([,,target])=>target==='/buffer-party'?partyShown:!dailyOnly||!target.startsWith('/')||target==='/');
  dialog.dataset.view=name;
  let content='';
  if(name==='menu')content='<div class="eyebrow">DIVE IN ─────────────</div><nav class="grid" aria-label="Main menu">'+menu.map(([icon,label,target])=>target.startsWith('/')?'<a class="tile '+(route===target?'active':'')+'" href="'+sitePath(target)+'"><span>'+icon+'</span>'+label+'</a>':'<button class="tile" data-panel="'+target+'"><span>'+icon+'</span>'+label+'</button>').join('')+'</nav>';
  if(name==='settings')content='<div class="options"><label><input type="checkbox" data-pref="sound" '+(preferences.sound?'checked':'')+'> Sound effects</label><label><input type="checkbox" data-pref="scan" '+(preferences.scan?'checked':'')+'> Scanlines</label><label><input type="checkbox" data-pref="fx" '+(preferences.fx!==false?'checked':'')+'> Party effects</label></div>';
  if(name==='wardrobe')content='<p>Choose a color for your research vessel.</p><div class="grid">'+[['#4de3ff','Cyan'],['#ff5d8f','Pink'],['#ffe08a','Gold'],['#bfa7ff','Violet']].map(([color,label])=>'<button class="tile '+(preferences.color===color?'active':'')+'" data-color="'+color+'"><span style="color:'+color+'">◆</span>'+label+'</button>').join('')+'</div>';
  if(name==='help')content='<p>'+help+'</p><ol class="helpSteps"><li>Read the event prompt.</li><li>Type one answer or skip the round.</li><li>Review examples and continue your descent.</li></ol>';
- if(name==='party-help')content='<p>Name an answer from the prompt, then pass the puffer to the next diver. Multiplayer is coming in a future update.</p>';
  if(name==='log'){const log=read('log',[]);content=log.length?'<ol>'+log.map(item=>'<li>'+shownDate(item.date)+' · '+item.mode+' · '+item.score+'m</li>').join('')+'</ol>':'<p>Finished dives will appear here on this device.</p>'}
  if(name==='account')content='<div id="accountStatus" role="status">Loading account?</div>';
- dialog.innerHTML='<form method="dialog"><button class="small close" aria-label="Close dialog">×</button></form><div class="eyebrow">SCIOKRILLION</div><h2 id="panelTitle">'+({'help':'HOW TO PLAY','party-help':'HOW TO PLAY','log':'DIVE LOG'}[name]||(name==='menu'?'Menu':name.toUpperCase()))+'</h2>'+content;
+ dialog.innerHTML='<form method="dialog"><button class="small close" aria-label="Close dialog">×</button></form><div class="eyebrow">SCIOKRILLION</div><h2 id="panelTitle">'+({'help':'HOW TO PLAY','log':'DIVE LOG'}[name]||(name==='menu'?'Menu':name.toUpperCase()))+'</h2>'+content;
  dialog.setAttribute('aria-labelledby','panelTitle');
  if(!dialog.isConnected)document.body.append(dialog);
  if(!dialog.open)dialog.showModal();
@@ -995,7 +977,7 @@ if(viewport){
    document.documentElement.style.setProperty('--visible',viewport.height+'px');
    document.body.classList.toggle('keyboard',Boolean(keyboard));
    document.body.classList.toggle('tight',Boolean(keyboard)&&viewport.height<300);
-   if(keyboard&&document.querySelector('.diveScreen')&&(scrollY||viewport.offsetTop))scrollTo(0,0);
+   if(keyboard&&document.querySelector('.diveScreen,.partyGame')&&(scrollY||viewport.offsetTop))scrollTo(0,0);
  };
  viewport.addEventListener('resize',fit);viewport.addEventListener('scroll',fit);
  document.addEventListener('focusout',()=>setTimeout(fit,50));
@@ -1006,7 +988,7 @@ window.addEventListener('resize',()=>{if(resizeQueued)return;resizeQueued=true;r
 startAmbient();
 // A reload during today's Daily goes straight back into it.
 function start(){
- const unfinished=savedProgress();
+ const unfinished=partyRoute?null:savedProgress();
  if(unfinished)begin(day,'Daily',undefined,unfinished);
  else home();
 }

@@ -1,0 +1,220 @@
+// The rules of Buffer Party, the multiplayer mode (inspired by Krillion's Puffer Party): players take turns
+// naming answers to one prompt and pass a flask of buffer along. The flask has a hidden timer that keeps
+// running as it is passed; whoever holds it when the buffer breaks loses a heart. Last player left wins.
+// A room is one plain JSON object. Every function here takes it and the time, so the tests can play a whole
+// game without waiting; api/party.js loads, saves and answers requests. Nothing here may reach the client
+// except through view(), which leaves out the timer (popAt), the answers used and the players' keys.
+import {normalize} from './matching.js';
+import {questions} from './answer-bank.js';
+import {featuredDailies, pausedEvents} from './features.js';
+import {eventCategories} from './daily-balance.js';
+import {buddyNames} from './party-buddies.js';
+
+export const FUSE_MIN = 10000, FUSE_MAX = 30000; // a fresh flask lasts 10 to 30 seconds
+export const TURN_FLOOR = 4;        // each top-up of a nearly spent timer is a second shorter, down to this many
+export const LAG = 1200;            // extra time on each turn's minimum, since players hear of it by polling
+export const METER = 600;           // points that earn a heart
+export const BREAK = 5000;          // pause after a pop, before the next prompt
+export const FIRST = 4000;          // time to read the first prompt
+export const MAX_PLAYERS = 10;
+export const PUBLIC_WAIT = 20000;   // a public room starts this long after its second player joins
+export const LOBBY_AWAY = 300000;   // no word for this long: dropped from the lobby (long enough to send a link)
+export const PUBLIC_AWAY = 40000;   // sooner in a public one, so strangers never wait on someone who left
+export const GAME_AWAY = 45000;     // no word for this long: out when their turn comes
+export const HOLD = 9000;           // longest the timer stops for one AI check
+export const TOPICS = ['All events', ...Object.keys(eventCategories)];
+export const defaults = {hearts: 2, turn: 8, size: 8, topic: TOPICS[0]};
+const choices = {hearts: [1, 2, 3, 5], turn: [6, 8, 12], size: [2, 3, 4, 6, 8, 10], topic: TOPICS};
+export function cleanSettings(settings, base = defaults) {
+  return Object.fromEntries(Object.keys(defaults).map(key => [key, choices[key].includes(settings?.[key]) ? settings[key] : base[key]]));
+}
+export const cleanName = name => String(name ?? '').normalize('NFKC').replace(/[\p{C}\p{Zl}\p{Zp}]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 14);
+
+// Prompts come only from Dailies already played, and never from today's or one pinned for the next two
+// weeks, so a party can't spoil a Daily or use up the never-seen prompts each new one needs.
+let pools = {};
+export function promptPool(day, topic = TOPICS[0]) {
+  if (pools.day !== day) pools = {day, all: playedPrompts(day)};
+  return pools[topic] ??= topic === TOPICS[0] ? pools.all : pools.all.filter(([event]) => eventCategories[topic]?.includes(event));
+}
+function playedPrompts(day) {
+  const played = new Map(), coming = new Set();
+  for (const [key, rounds] of Object.entries(featuredDailies)) for (const [event, prompt] of rounds) {
+    if (Number(key) < day) played.set(prompt, [event, prompt]);
+    else if (Number(key) <= day + 14) coming.add(prompt);
+  }
+  return [...played.values()].filter(([event, prompt]) => !coming.has(prompt) && !pausedEvents.includes(event) && rowFor(event, prompt));
+}
+const rowFor = (event, prompt) => questions.find(([name]) => name === event)?.[1].find(row => row.prompt === prompt);
+export const bankFor = room => rowFor(room.event, room.prompt).bank;
+
+export function newRoom(code, open, settings, now) {
+  return {code, open: Boolean(open), settings: cleanSettings(settings), phase: 'lobby', players: [], host: null, nextId: 1,
+    round: 0, turn: 0, asked: [], removed: [], activeAt: now};
+}
+// Adds a player, or finds the one who already has this key (a reload). Returns null when the room is full.
+export function join(room, {key, name, buddy}, now) {
+  const known = room.players.find(player => player.key === key);
+  if (known) { known.seen = now; return known; }
+  if (room.players.length >= room.settings.size) return null;
+  const id = room.nextId++;
+  buddy = Number.isInteger(buddy) && buddyNames[buddy] ? buddy : 0;
+  // Public rooms are open to strangers, so nobody's own words show there: players go by their buddy's name.
+  const shown = (!room.open && cleanName(name)) || buddyNames[buddy] + ' ' + id;
+  const player = {id, key, name: shown, buddy, hearts: 0, meter: 0, points: 0, answers: 0, seen: now};
+  room.players.push(player);
+  room.host ??= id;
+  room.activeAt = now;
+  if (room.open && room.phase === 'lobby' && room.players.length >= 2) room.startAt = Math.max(room.startAt ?? now + PUBLIC_WAIT, now + 8000);
+  return player;
+}
+// The host takes someone out; their key can't come back to this room.
+export function remove(room, id, now) {
+  const player = room.players.find(entry => entry.id === id);
+  if (player) room.removed.push(player.key);
+  leave(room, id, now);
+}
+const gone = (room, now) => room.players.filter(player => now - player.seen > (room.open ? PUBLIC_AWAY : LOBBY_AWAY));
+export const alive = room => room.players.filter(player => player.hearts > 0);
+export function leave(room, id, now) {
+  const player = room.players.find(entry => entry.id === id);
+  if (!player) return;
+  if (room.phase === 'play') {
+    const next = after(room, id);
+    player.hearts = 0;
+    room.players = room.players.filter(entry => entry !== player);
+    if (alive(room).length < 2) finish(room);
+    else if (room.holder === id) give(room, next, now);
+  } else room.players = room.players.filter(entry => entry !== player);
+  if (room.holder === id) room.holder = null;
+  if (room.host === id) room.host = room.players[0]?.id ?? null;
+  if (room.players.length < 2) delete room.startAt;
+  room.activeAt = now;
+}
+export function start(room, now, day, random = Math.random) {
+  for (const player of gone(room, now)) leave(room, player.id, now);
+  if (room.players.length < 2) return false;
+  for (const player of room.players) Object.assign(player, {hearts: room.settings.hearts, meter: 0, points: 0, answers: 0, best: null});
+  for (let i = room.players.length - 1; i > 0; i--) { // a new seating each game
+    const j = Math.floor(random() * (i + 1));
+    [room.players[i], room.players[j]] = [room.players[j], room.players[i]];
+  }
+  Object.assign(room, {phase: 'play', round: 0, winner: null, pop: null, last: null, activeAt: now});
+  delete room.startAt;
+  light(room, room.players[0].id, now + FIRST, day, random);
+  return true;
+}
+export function toLobby(room, now) {
+  Object.assign(room, {phase: 'lobby', holder: null, pop: null, last: null, hold: null, activeAt: now});
+  for (const player of room.players) player.hearts = 0;
+  if (room.open && room.players.length >= 2) room.startAt = now + PUBLIC_WAIT;
+}
+// A fresh flask and a fresh prompt. Play begins at `at`; the timer runs from then.
+function light(room, holder, at, day, random) {
+  let pool = promptPool(day, room.settings.topic);
+  if (!pool.length) pool = promptPool(day);
+  let fresh = pool.filter(([, prompt]) => !room.asked.includes(prompt));
+  if (!fresh.length) { room.asked = []; fresh = pool; }
+  [room.event, room.prompt] = fresh[Math.floor(random() * fresh.length)];
+  room.asked = [...room.asked, room.prompt].slice(-60);
+  Object.assign(room, {round: room.round + 1, used: [], tops: 0, last: null, hold: null, litAt: at, popAt: at + FUSE_MIN + random() * (FUSE_MAX - FUSE_MIN)});
+  room.holder = holder; room.turn++; room.checks = 0;
+}
+// The next player still in, clockwise.
+function after(room, id) {
+  const at = room.players.findIndex(player => player.id === id), n = room.players.length;
+  for (let i = 1; i < n; i++) { const player = room.players[(at + i) % n]; if (player.hearts > 0) return player.id; }
+  return null;
+}
+function give(room, id, now) {
+  room.holder = id; room.turn++; room.checks = 0; room.hold = null;
+  // A nearly spent timer is topped up to the shortest turn. Without the shrinking, quick players could keep
+  // one flask alive until the prompt's answers ran out.
+  const least = now + Math.max(TURN_FLOOR, room.settings.turn - room.tops) * 1000 + LAG;
+  if (least > room.popAt) { room.popAt = least; room.tops++; }
+}
+function finish(room) {
+  room.phase = 'over'; room.winner = alive(room)[0]?.id ?? null; room.hold = null;
+}
+// Points above the meter's top become a heart, up to four (or the starting number, if that is higher).
+function fill(room, player) {
+  const most = Math.max(4, room.settings.hearts);
+  let gained = false;
+  while (player.meter >= METER && player.hearts > 0 && player.hearts < most) { player.meter -= METER; player.hearts++; gained = true; }
+  player.meter = Math.min(player.meter, METER);
+  return gained;
+}
+// Brings the room up to the present: pops, new prompts, public starts and absent players. Returns
+// whether anything changed. `examples` names a few unused answers to show when a flask pops.
+export function advance(room, now, day, random = Math.random) {
+  let changed = false;
+  for (let step = 0; step < 50; step++) {
+    if (room.phase === 'lobby') {
+      for (const player of gone(room, now)) { const active = room.activeAt; leave(room, player.id, now); room.activeAt = active; changed = true; }
+      if (room.startAt && now >= room.startAt) { changed = true; delete room.startAt; start(room, now, day, random); }
+      return changed;
+    }
+    if (room.phase !== 'play') return changed;
+    if (room.pop) {
+      if (now < room.pop.until) return changed;
+      const next = room.pop.next;
+      room.pop = null;
+      light(room, room.players.some(player => player.id === next && player.hearts > 0) ? next : alive(room)[0].id, now, day, random);
+      changed = true;
+      continue;
+    }
+    // An AI check that never came back stops holding the timer.
+    if (room.hold) {
+      if (now < room.hold.until) return changed;
+      room.popAt += room.hold.until - room.hold.at; room.hold = null; changed = true;
+    }
+    const holder = room.players.find(player => player.id === room.holder);
+    const away = holder && now >= room.litAt && now - holder.seen > GAME_AWAY;
+    if (!away && now < room.popAt) return changed;
+    changed = true;
+    const next = after(room, room.holder);
+    holder.hearts = away ? 0 : holder.hearts - 1;
+    fill(room, holder);
+    const free = bankFor(room).filter(entry => entry.points < 100 && !room.used.includes(normalize(entry.canonical)));
+    const examples = Array.from({length: Math.min(3, free.length)}, () => free.splice(Math.floor(random() * free.length), 1)[0].canonical);
+    room.pop = {id: holder.id, out: holder.hearts < 1, away, examples, answered: room.used.length, until: now + BREAK, next};
+    if (alive(room).length < 2) finish(room);
+  }
+  return changed;
+}
+// Whether this player may answer now, on the turn they think it is.
+export const canAnswer = (room, id, turn, now) => room.phase === 'play' && !room.pop && room.holder === id && room.turn === turn && now >= room.litAt;
+// Stops the timer while the AI checks an answer. release() starts it again.
+export function pause(room, now) { room.hold = {at: now, until: now + HOLD}; room.checks++; room.activeAt = now; }
+export function release(room, now) {
+  if (!room.hold) return;
+  room.popAt += Math.min(now, room.hold.until) - room.hold.at;
+  room.hold = null;
+}
+export const isUsed = (room, name) => room.used.includes(normalize(name));
+// An accepted answer: points toward a heart, and the flask moves on.
+export function accept(room, {canonical, points, judged, fact}, now) {
+  const player = room.players.find(entry => entry.id === room.holder);
+  room.used.push(normalize(canonical));
+  player.seen = now;
+  player.points += points; player.answers++; player.meter += points;
+  if (points > (player.best?.points ?? 0)) player.best = {answer: canonical, points};
+  room.last = {id: player.id, answer: canonical, points, judged: Boolean(judged), heart: fill(room, player), ...(fact && {fact}), turn: room.turn};
+  room.activeAt = now;
+  give(room, after(room, player.id), now);
+}
+// What one player's browser may know. The timer itself stays secret: only how long the flask has been
+// going is sent.
+export function view(room, id, now) {
+  const playing = room.phase === 'play';
+  return {
+    v: room.version, code: room.code, open: room.open, settings: room.settings, phase: room.phase, you: id, host: room.host, now, round: room.round,
+    startsIn: room.startAt ? Math.max(0, room.startAt - now) : null,
+    players: room.players.map(({id, name, buddy, hearts, meter, points, answers, best, seen}) => ({id, name, buddy, hearts, meter, points, answers, best: best ?? null, away: now - seen > GAME_AWAY})),
+    ...(room.phase !== 'lobby' && {
+      event: room.event, prompt: room.prompt, holder: room.pop || !playing ? null : room.holder, turn: room.turn, last: room.last,
+      age: now - room.litAt, checking: Boolean(room.hold), winner: room.winner ?? null, answered: room.used.length,
+      pop: room.pop && {id: room.pop.id, out: room.pop.out, away: room.pop.away, examples: room.pop.examples, answered: room.pop.answered, round: room.round},
+    }),
+  };
+}

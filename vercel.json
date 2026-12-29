@@ -11,6 +11,9 @@
     },
     "api/judge.js": {
       "maxDuration": 15
+    },
+    "api/party.js": {
+      "maxDuration": 20
     }
   }
 }

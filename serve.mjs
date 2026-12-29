@@ -1,12 +1,13 @@
 ﻿import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import handler from './api/dive.js';
+import party from './api/party.js';
 
-const pages = new Set(['/', '/unlimited/classic', '/archive', '/packs', '/party', '/dev']);
+const pages = new Set(['/', '/unlimited/classic', '/archive', '/packs', '/party', '/buffer-party', '/dev']);
 const assets = new Map([['/style.css', 'text/css'], ['/client-catalog.js','text/javascript'], ['/selection.js','text/javascript'], ['/game.js', 'text/javascript'], ['/prompts.js', 'text/javascript'], ['/vt323.ttf','font/ttf'], ['/VT323-LICENSE.txt','text/plain'], ['/icon.svg','image/svg+xml'], ['/apple-touch-icon.png','image/png']]);
 createServer(async (req, res) => {
   const path = new URL(req.url, 'http://localhost').pathname.replace(/\/$/, '') || '/';
-  if (path === '/api/dive') {
+  if (path === '/api/dive' || path === '/api/party') {
     let size = 0;
     const chunks = [];
     for await (const chunk of req) {
@@ -18,7 +19,7 @@ createServer(async (req, res) => {
       chunks.push(chunk);
     }
     req.body = Buffer.concat(chunks).toString();
-    return handler(req, res);
+    return (path === '/api/party' ? party : handler)(req, res);
   }
   try {
     const page = pages.has(path);

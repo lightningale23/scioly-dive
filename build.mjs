@@ -30,7 +30,7 @@ if(staticGame){
   await copyFile(output+'/'+gameFile,output+'/game.js');
 }
 // dev is the unlisted troubleshooting page (dev-tools.js); it is kept out of search engines.
-const pages = ['', 'unlimited/classic', 'archive', 'packs', 'party', 'dev'];
+const pages = ['', 'unlimited/classic', 'archive', 'packs', 'party', 'buffer-party', 'dev'];
 const html = await readFile('index.html', 'utf8');
 
 for (const page of pages) {

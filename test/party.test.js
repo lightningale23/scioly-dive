@@ -1,0 +1,166 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import handler from '../api/party.js';
+import {featuredDailies} from '../features.js';
+import {swap, today} from '../dive-storage.js';
+import * as party from '../party-room.js';
+
+const DAY = 20816, half = () => 0.5;
+function game(names = ['Ada', 'Bo', 'Cy'], settings) {
+  const room = party.newRoom('BCDF', false, settings, 0);
+  names.forEach((name, i) => party.join(room, {key: 'k' + i, name, buddy: i}, 0));
+  assert(party.start(room, 0, DAY, half));
+  return room;
+}
+const awake = (room, now) => room.players.forEach(player => { player.seen = now; });
+const free = room => party.bankFor(room).find(entry => !party.isUsed(room, entry.canonical));
+
+test('party prompts never spoil the live Daily or one planned for the next two weeks', () => {
+  for (const day of [DAY, today()]) {
+    const pool = party.promptPool(day).map(([, prompt]) => prompt);
+    assert(pool.length > 50);
+    for (let d = day; d <= day + 14; d++) for (const [, prompt] of featuredDailies[d] ?? []) assert(!pool.includes(prompt), prompt);
+  }
+  for (const topic of party.TOPICS) assert(party.promptPool(DAY, topic).length >= 5, topic);
+});
+
+test('the timer keeps running as the flask is passed, with a fair minimum turn', () => {
+  const room = game(), first = room.holder, popAt = room.popAt;
+  assert.equal(popAt, party.FIRST + 20000);
+  assert(!party.canAnswer(room, first, room.turn, party.FIRST - 1));
+  assert(party.canAnswer(room, first, room.turn, party.FIRST));
+  party.accept(room, free(room), party.FIRST + 1000);
+  assert.equal(room.popAt, popAt); // plenty left: unchanged
+  assert.notEqual(room.holder, first);
+  party.accept(room, free(room), popAt - 1000);
+  assert.equal(room.popAt, popAt - 1000 + 8000 + party.LAG); // nearly out: topped up to the shortest turn
+  for (let i = 0; i < 9; i++) { const now = room.popAt - 100; party.accept(room, free(room), now); if (i === 8) assert.equal(room.popAt, now + party.TURN_FLOOR * 1000 + party.LAG); }
+});
+
+test('a pop costs a heart, then a new prompt starts with the next player', () => {
+  const room = game(), loser = room.holder, prompt = room.prompt;
+  awake(room, room.popAt);
+  assert(!party.advance(room, room.popAt - 1, DAY, half));
+  assert(party.advance(room, room.popAt, DAY, half));
+  assert.equal(room.players.find(player => player.id === loser).hearts, 1);
+  assert.equal(room.pop.examples.length, 3);
+  assert(!party.canAnswer(room, loser, room.turn, room.popAt));
+  const {until, next} = room.pop;
+  party.advance(room, until, DAY, half);
+  assert.equal(room.pop, null);
+  assert.equal(room.holder, next);
+  assert.notEqual(room.prompt, prompt);
+});
+
+test('the last player with a heart wins, and the room can play again', () => {
+  const room = game(['Ada', 'Bo'], {hearts: 1}), loser = room.holder;
+  awake(room, room.popAt);
+  party.advance(room, room.popAt, DAY, half);
+  assert.equal(room.phase, 'over');
+  assert.notEqual(room.winner, loser);
+  party.toLobby(room, room.popAt);
+  assert(party.start(room, room.popAt, DAY, half));
+});
+
+test('600 points earn a heart, up to four', () => {
+  const room = game(['Ada', 'Bo'], {hearts: 3}), [ada] = room.players;
+  ada.meter = 590; room.holder = ada.id;
+  party.accept(room, {canonical: 'x', points: 60}, 5000);
+  assert.deepEqual([ada.hearts, ada.meter, room.last.heart], [4, 50, true]);
+  ada.meter = 590; room.holder = ada.id;
+  party.accept(room, {canonical: 'y', points: 60}, 5000);
+  assert.deepEqual([ada.hearts, ada.meter, room.last.heart], [4, 600, false]);
+});
+
+test('an AI check stops the timer, and one that never returns lets it run again', () => {
+  const room = game(), popAt = room.popAt;
+  party.pause(room, 10000); party.release(room, 13000);
+  assert.equal(room.popAt, popAt + 3000);
+  party.pause(room, popAt); awake(room, popAt);
+  assert(!party.advance(room, popAt + 1000, DAY, half));
+  party.advance(room, popAt + party.HOLD, DAY, half);
+  assert.equal(room.hold, null);
+  assert.equal(room.popAt, popAt + 3000 + party.HOLD);
+});
+
+test('leaving hands the flask on, and an absent player is out when their turn comes', () => {
+  const room = game(), first = room.holder;
+  party.leave(room, first, 5000);
+  assert.equal(room.phase, 'play');
+  assert(room.players.some(player => player.id === room.holder));
+  assert(room.players.some(player => player.id === room.host));
+  const [a, b] = room.players; b.seen = 60000; a.seen = 0; room.holder = a.id; room.popAt = 1e9;
+  party.advance(room, 60000, DAY, half);
+  assert.equal(room.phase, 'over'); assert.equal(room.winner, b.id);
+});
+
+test('a player’s view hides the timer, the answers used and the keys', () => {
+  const room = game(); party.accept(room, free(room), 5000);
+  const sent = JSON.stringify(party.view(room, 1, 5000));
+  for (const secret of ['popAt', 'used', '"key"', 'k0', 'litAt', String(room.popAt)]) assert(!sent.includes(secret), secret);
+});
+
+test('strangers in public rooms see buddy names only', () => {
+  const room = party.newRoom('BCDF', true, {}, 0);
+  assert.equal(party.join(room, {key: 'a', name: 'My Real Name', buddy: 2}, 0).name, 'Helix 1');
+});
+
+test('someone who closed the page leaves a public lobby, and the next player hosts', () => {
+  const room = party.newRoom('BCDF', true, {}, 0);
+  party.join(room, {key: 'a', buddy: 0}, 0); party.join(room, {key: 'b', buddy: 1}, 15000);
+  room.startAt = 1e9;
+  party.advance(room, party.PUBLIC_AWAY + 1, DAY, half);
+  assert.deepEqual([room.players.length, room.host, room.startAt], [1, 2, undefined]);
+});
+
+const uuid = n => '00000000-0000-4000-8000-' + String(n).padStart(12, '0');
+async function call(n, body) {
+  let reply, code;
+  const res = {setHeader() {}, end(text) { reply = JSON.parse(text); }, set statusCode(value) { code = value; }};
+  await handler({method: 'POST', headers: {'content-type': 'application/json', 'x-forwarded-for': 'test'}, body: {key: uuid(n), ...body}}, res);
+  return {code, ...reply};
+}
+test('a room over the API: create, join, start, answer', async () => {
+  const made = await call(1, {action: 'create', name: 'Ada', buddy: 1});
+  assert.equal(made.code.length, 4);
+  const {code} = made;
+  assert.equal((await call(2, {action: 'join', code: 'aeio', name: 'Bo'})).code, 404);
+  await call(2, {action: 'join', code: code.toLowerCase(), name: 'Bo <b>'});
+  assert.equal((await call(2, {action: 'start', code})).phase, 'lobby'); // only the host starts
+  assert.equal((await call(9, {action: 'state', code})).gone, true); // only players can look
+  const started = await call(1, {action: 'start', code});
+  assert.equal(started.phase, 'play');
+  const holder = started.players.find(player => player.id === started.holder).name === 'Ada' ? 1 : 2;
+  const early = await call(holder, {action: 'answer', code, answer: 'x', turn: started.turn});
+  assert.equal(early.status, 'late');
+  const realNow = Date.now;
+  try {
+    Date.now = () => realNow() + party.FIRST + 200;
+    const bank = party.bankFor(started), pick = bank[0].canonical;
+    assert.equal((await call(3 - holder, {action: 'answer', code, answer: pick, turn: started.turn})).status, 'late');
+    // Two copies of one answer at once count once.
+    const both = await Promise.all([1, 2].map(() => call(holder, {action: 'answer', code, answer: pick, turn: started.turn})));
+    assert.deepEqual(both.map(reply => reply.status).sort(), ['late', 'valid']);
+    const now = both.find(reply => reply.status === 'valid').room;
+    assert.equal(now.last.answer, pick);
+    assert.notEqual(now.holder, started.holder);
+    assert.equal((await call(3 - holder, {action: 'answer', code, answer: pick, turn: now.turn})).status, 'used');
+    assert.equal((await call(3 - holder, {action: 'answer', code, answer: 'zzqx nonsense', turn: now.turn})).status.match(/invalid|unverified/)?.length, 1);
+  } finally { Date.now = realNow; }
+});
+
+test('quick play fills a waiting public room, and a removed player stays out', async () => {
+  const one = await call(11, {action: 'quick', buddy: 0}), two = await call(12, {action: 'quick', buddy: 1});
+  assert.equal(one.code, two.code);
+  assert(two.startsIn > 0);
+  assert((await call(13, {action: 'list'})).rooms.some(room => room.code === one.code));
+  await call(11, {action: 'remove', code: one.code, id: two.you});
+  assert.equal((await call(12, {action: 'state', code: one.code})).gone, true);
+  assert.equal((await call(12, {action: 'join', code: one.code})).code, 403);
+});
+
+test('swap saves only over the version it was read at', async () => {
+  assert(await swap('swap-test', 0, {version: 1}, 60));
+  assert(!await swap('swap-test', 0, {version: 1}, 60));
+  assert(await swap('swap-test', 1, {version: 2}, 60));
+});

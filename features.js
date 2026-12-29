@@ -1,6 +1,9 @@
 // While answer lists are being filled in, the site offers only the Daily Dive.
-// Set to false to bring back Unlimited, Archive, Themed Packs and the Puffer Party preview.
+// Set to false to bring back Unlimited, Archive, and Themed Packs.
 export const dailyOnly = true;
+// Buffer Party, the multiplayer mode at /buffer-party (party.js, party-room.js, api/party.js). It has its own
+// switch and needs the game server, so the static Pages build never offers it.
+export const partyOpen = true;
 export const modeAllowed = mode => !dailyOnly || mode === 'Daily';
 
 // AI judging for answers that aren't in a prompt's list (api/judge.js on Vercel). Leave empty to turn it

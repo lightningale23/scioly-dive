@@ -83,3 +83,32 @@ export async function data(command, key, ...args) {
     .flatMap(([member, score]) => args.includes('WITHSCORES') ? [member, String(score)] : [member]);
   throw new Error('Unsupported storage command');
 }
+
+// Saves an object whose number `version` guards it: only if the stored one still has the version this change
+// was made from (0 when nothing is stored yet). One storage command, so simultaneous changes can't be lost.
+// The value starts with {"version":N, so the script can compare it without parsing the rest.
+const SWAP = `local kept = redis.call('GET', KEYS[1])
+local version = kept and string.match(kept, '^{"version":(%d+)') or '0'
+if version ~= ARGV[1] then return 0 end
+redis.call('SET', KEYS[1], ARGV[2], 'EX', ARGV[3])
+return 1`;
+export async function swap(key, before, value, seconds) {
+  const text = JSON.stringify({ version: value.version, ...value });
+  if (!durable) {
+    // Checked and saved without waiting in between, so nothing else can run between the two.
+    const full = 'scioly:v1:' + key;
+    if (expiry.get(full) <= Date.now()) { memory.delete(full); expiry.delete(full); }
+    const kept = memory.get(full);
+    if ((kept ? JSON.parse(kept).version : 0) !== before) return false;
+    memory.set(full, text);
+    expiry.set(full, Date.now() + seconds * 1000);
+    return true;
+  }
+  const response = await fetch(redisUrl, {
+    method: 'POST', headers: { Authorization: 'Bearer ' + redisToken, 'Content-Type': 'application/json' },
+    body: JSON.stringify(['EVAL', SWAP, 1, 'scioly:v1:' + key, String(before), text, seconds]), signal: AbortSignal.timeout(3000),
+  });
+  const result = await response.json();
+  if (!response.ok || result.error) throw new Error('Storage request failed');
+  return Number(result.result) === 1;
+}
