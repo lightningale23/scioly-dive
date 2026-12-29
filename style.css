@@ -288,7 +288,8 @@ body.keyboard #tools{display:none}
 @keyframes fxFlash{from{opacity:.6}to{opacity:0}}
 .fxRain{font-size:30px;animation:fxRain var(--dur) linear var(--delay) both}
 @keyframes fxRain{from{transform:translate(0,0) rotate(0)}to{transform:translate(var(--drift),calc(100vh + 80px)) rotate(var(--spin))}}
-body.shaking #app>*,body.shaking #scene{animation:shake .6s linear}
+/* Not the chat: moving anything around it would pull its fixed column out of place. */
+body.shaking #app>:not(.partyGame),body.shaking .partyGame>:not(.partyChat),body.shaking #scene{animation:shake .6s linear}
 @keyframes shake{10%,50%,90%{translate:calc(var(--shake)*-1) calc(var(--shake)*.6)}30%,70%{translate:var(--shake) calc(var(--shake)*-.6)}100%{translate:0 0}}
 
 /* Home: arrows hop on the start button, which breathes a soft cyan glow. */
