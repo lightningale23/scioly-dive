@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {events} from '../prompts.js';
-import {questions, questionFor, tiers, publicEvents} from '../answer-bank.js';
+import {questions, partyQuestions, questionFor, tiers, publicEvents} from '../answer-bank.js';
 import {selection} from '../selection.js';
 import {matchAnswer, normalize} from '../matching.js';
 
@@ -23,7 +23,7 @@ test('public prompts and scored banks agree across modes and historical seeds',(
 });
 
 test('all canonical answers and aliases match and respect their letter constraint',()=>{
-  for(const [,rows] of questions)for(const {prompt,bank} of rows){
+  for(const [,rows] of [...questions,...partyQuestions])for(const {prompt,bank} of rows){
     const rule=prompt.match(/\n(Start with|End with|Include) the letter ([A-Z])\./);
     for(const entry of bank){
       assert(tiers.includes(entry.points));
@@ -111,7 +111,7 @@ test('every Daily planned from FIRST_BALANCED_DAY on is balanced across categori
 test('every obvious answer is an accepted canonical answer of its prompt, and every fact has an answer',async()=>{
   const {obviousAnswers}=await import('../catalog-data/obvious-answers.js');
   const {factAnswers}=await import('../catalog-data/krillion-facts.js');
-  const rows=questions.flatMap(([,r])=>r);
+  const rows=[...questions,...partyQuestions].flatMap(([,r])=>r);
   for(const [prompt,lists] of Object.entries(obviousAnswers)){
     const row=rows.find(r=>r.prompt===prompt);
     assert(row,'No prompt: '+prompt);
@@ -131,7 +131,7 @@ test('every closed list names a real base prompt', async () => {
 test('no Krillion is an answer on its prompt’s Plankton, Schooler or Rare list', async () => {
   const {obviousAnswers} = await import('../catalog-data/obvious-answers.js');
   const {dailyWorthy} = await import('../answer-bank.js');
-  for (const [, rows] of questions) for (const row of rows) {
+  for (const [, rows] of [...questions, ...partyQuestions]) for (const row of rows) {
     const lists = obviousAnswers[row.prompt.split('\n')[0]];
     if (!lists || !dailyWorthy(row)) continue;
     const listed = new Set([lists[0], lists[1], lists[3] ?? ''].join(';').split(';').map(normalize).filter(Boolean));
@@ -147,5 +147,17 @@ test('every judge scope names a real base prompt that the AI judge is asked abou
   for (const prompt of Object.keys(judgeScopes)) {
     assert(prompts.has(prompt), 'judge scope is not a prompt: ' + prompt);
     assert(!closedLists.has(prompt), 'judge scope is for a closed list: ' + prompt);
+  }
+});
+
+test('Buffer Party’s own prompts are never in the Daily’s catalog and have enough answers to pass around', async () => {
+  const {featuredDailies} = await import('../features.js');
+  const daily = new Set([...questions.flatMap(([, rows]) => rows.map(row => row.prompt)), ...Object.values(featuredDailies).flat().map(([, prompt]) => prompt)]);
+  const own = partyQuestions.flatMap(([, rows]) => rows);
+  assert(own.length > 40);
+  assert.equal(new Set(own.map(row => row.prompt)).size, own.length);
+  for (const row of own) {
+    assert(!daily.has(row.prompt), row.prompt);
+    assert(row.size >= 45, row.prompt + ' has only ' + row.size);
   }
 });

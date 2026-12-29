@@ -1,6 +1,6 @@
 import {expandedGroups} from './coverage.js';
 import {selection} from './selection.js';
-import { events } from './prompts.js';
+import { events, partyEvents } from './prompts.js';
 
 export const tiers = [10, 15, 30, 60, 85, 100];
 export const tierNames = { 10: 'Plankton', 15: 'Too Clever', 30: 'Schooler', 60: 'Rare', 85: 'Deep Cut', 100: 'One in a Krillion' };
@@ -107,7 +107,7 @@ function scoredBank(allowedGroups,base,prompt){
   for(const entry of bank)entry.points=computed.get(entry);
   return chooseFeatured(bank,prompt,obviousAnswers[base]);
 }
-export const questions=events.map(([event,entries])=>{
+const rowsOf=catalog=>catalog.map(([event,entries])=>{
   const bases=new Map();
   const rows=entries.map(([prompt,raw,since])=>{
     const [base,rule]=prompt.split('\n');
@@ -129,6 +129,9 @@ export const questions=events.map(([event,entries])=>{
   });
   return [event,rows];
 });
+export const questions=rowsOf(events);
+// Buffer Party's own prompts, kept apart so that nothing that serves or plans a Daily can pick one.
+export const partyQuestions=rowsOf(partyEvents);
 
 
 // Prompt-only catalog for the server build: the client needs each row's first day and Daily eligibility.

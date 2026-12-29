@@ -2,14 +2,14 @@
 // Usage: npm run check-prompt -- "<any part of the prompt>"
 // Prints the size, tier counts, Krillion (fact, lock), obvious answers, suspicious aliases, answer
 // groups that a shared spelling folded together, and a sample of Rare and Deep Cut answers.
-import {questions} from '../answer-bank.js';
-import {events} from '../prompts.js';
+import {questions, partyQuestions} from '../answer-bank.js';
+import {events, partyEvents} from '../prompts.js';
 import {krillionLocks} from '../catalog-data/krillion-locks.js';
 import {featuredDailies} from '../features.js';
 import {normalize} from '../matching.js';
 
 const needle = (process.argv[2] ?? '').toLowerCase();
-const rows = questions.flatMap(([event, entries]) => entries.map(row => [event, row])).filter(([, row]) => !row.prompt.includes('\n'));
+const rows = [...questions, ...partyQuestions].flatMap(([event, entries]) => entries.map(row => [event, row])).filter(([, row]) => !row.prompt.includes('\n'));
 const hits = rows.filter(([, row]) => row.prompt.toLowerCase().includes(needle));
 if (hits.length !== 1) {
   console.log(hits.length ? 'Several prompts match; be more specific:' : 'No prompt matches. Prompts:');
@@ -26,9 +26,10 @@ console.log(`Krillion: ${krill.canonical} ${krill.fact ? '(fact)' : '(NO FACT)'}
 console.log('Plankton:', names(by(10)));
 console.log('Schooler:', names(by(30)));
 const days = Object.entries(featuredDailies).filter(([, rounds]) => rounds.some(([, prompt]) => prompt === row.prompt)).map(([day]) => new Date(day * 86400000).toISOString().slice(0, 10));
-console.log('Pinned on:', days.join(', ') || 'none');
+const partyOnly = partyQuestions.some(([, entries]) => entries.includes(row));
+console.log('Pinned on:', days.join(', ') || (partyOnly ? 'never (Buffer Party only)' : 'none'));
 // Groups that came from more than one raw group: a shared spelling folded them together.
-const raw = events.find(([name]) => name === event)[1].find(([prompt]) => prompt === row.prompt)[1];
+const raw = [...events, ...partyEvents].flatMap(([name, entries]) => name === event ? entries : []).find(([prompt]) => prompt === row.prompt)[1];
 const owner = new Map(), folds = [];
 for (const group of raw.split(';').map(part => part.trim()).filter(Boolean)) {
   const spellings = group.split('|'), into = spellings.map(name => owner.get(normalize(name))).find(Boolean);

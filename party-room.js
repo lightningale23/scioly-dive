@@ -5,7 +5,7 @@
 // game without waiting; api/party.js loads, saves and answers requests. Nothing here may reach the client
 // except through view(), which leaves out the timer (popAt), the answers used and the players' keys.
 import {normalize} from './matching.js';
-import {questions} from './answer-bank.js';
+import {questions, partyQuestions} from './answer-bank.js';
 import {featuredDailies, pausedEvents} from './features.js';
 import {eventCategories} from './daily-balance.js';
 import {buddyNames, FUSE_MIN, FUSE_MAX, METER} from './party-buddies.js';
@@ -35,8 +35,9 @@ export const cleanName = name => String(name ?? '').normalize('NFKC').replace(/[
   // Stacked accents could spill over the page. NAME_MAX is only a safety stop: every poll sends the names.
   .replace(/(\p{M}{2})\p{M}+/gu, '$1').trim().slice(0, NAME_MAX);
 
-// Prompts come only from Dailies already played, and never from today's or one pinned for the next two
-// weeks, so a party can't spoil a Daily or use up the never-seen prompts each new one needs.
+// Prompts come from Buffer Party's own list (catalog-data/party-prompts.js, never in a Daily) and from Dailies
+// already played, but never from today's or one pinned for the next two weeks, so a party can't spoil a Daily
+// or use up the never-seen prompts each new one needs.
 let pools = {};
 export function promptPool(day, topic = TOPICS[0]) {
   if (pools.day !== day) pools = {day, all: playedPrompts(day)};
@@ -48,9 +49,11 @@ function playedPrompts(day) {
     if (Number(key) < day) played.set(prompt, [event, prompt]);
     else if (Number(key) <= day + 14) coming.add(prompt);
   }
-  return [...played.values()].filter(([event, prompt]) => !coming.has(prompt) && !pausedEvents.includes(event) && rowFor(event, prompt));
+  const own = partyQuestions.flatMap(([event, rows]) => rows.map(row => [event, row.prompt]));
+  return [...own, ...played.values()].filter(([event, prompt]) => !coming.has(prompt) && !pausedEvents.includes(event) && rowFor(event, prompt));
 }
-const rowFor = (event, prompt) => questions.find(([name]) => name === event)?.[1].find(row => row.prompt === prompt);
+const findRow = (list, event, prompt) => list.find(([name]) => name === event)?.[1].find(row => row.prompt === prompt);
+const rowFor = (event, prompt) => findRow(partyQuestions, event, prompt) ?? findRow(questions, event, prompt);
 export const bankFor = room => rowFor(room.event, room.prompt).bank;
 
 export function newRoom(code, open, settings, now) {

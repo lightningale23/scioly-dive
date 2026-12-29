@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import handler from '../api/party.js';
 import {featuredDailies} from '../features.js';
 import {swap, today} from '../dive-storage.js';
+import {partyQuestions} from '../answer-bank.js';
 import * as party from '../party-room.js';
 import {maskContacts, maskName, maskWords} from '../party-words.js';
 
@@ -23,6 +24,9 @@ test('party prompts never spoil the live Daily or one planned for the next two w
     for (let d = day; d <= day + 14; d++) for (const [, prompt] of featuredDailies[d] ?? []) assert(!pool.includes(prompt), prompt);
   }
   for (const topic of party.TOPICS) assert(party.promptPool(DAY, topic).length >= 5, topic);
+  // Its own prompts are always in, whatever the day.
+  const own = partyQuestions.flatMap(([, rows]) => rows.map(row => row.prompt)), pool = new Set(party.promptPool(DAY).map(([, prompt]) => prompt));
+  for (const prompt of own) assert(pool.has(prompt), prompt);
 });
 
 test('the timer keeps running as the flask is passed, with a fair minimum turn', () => {

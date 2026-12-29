@@ -22,15 +22,15 @@ export const categoryOf = event => categoryByEvent.get(event);
 // Subjects that cross event lines. Two prompts sharing one stay on different days, even when their
 // events differ (an immune-system prompt and an influenza prompt, two "name a person" prompts).
 export const subjects = [
-  ['people', /scientist|inventor|pioneer|person|codebreaker|astronomer|botanist/i],
-  ['infection and immunity', /immun|antibod|influenza|pathogen|vaccin|germ\b|germs|microbe|outbreak/i],
+  ['people', /scientist(?!s can)|inventor|pioneer|person(?!, or a house)|codebreaker|astronomer|botanist/i],
+  ['infection and immunity', /immun|antibod|influenza|pathogen|vaccin|\bflu\b|germ\b|germs|microbe|outbreak/i],
   ['fresh and salt water', /water|river|lake|groundwater|estuar|marine|coral|karst|hydrolog|plankton|wetland|salt marsh|aquifer|\breef/i],
-  ['electronics', /circuit|schematic|logic gate|microcontroller|drivetrain|battery|electromechanical|electricity|electronics|electric motor|electrical|\bdiode/i],
+  ['electronics', /circuit|schematic|logic gate|microcontroller|drivetrain|battery|boolean|electromechanical|electricity|electronics|electric motor|electrical|\bdiode/i],
   ['flight', /plane|parachute|rocket|flight|aerodynamic|\bfan\b/i],
   ['light and spectra', /electromagnetic|spectr|wavelength|telescope|observator|glow/i],
   ['mechanisms', /mechanism|machine|gear|linkage|drivetrain|fastener|\bbrake/i],
-  ['heat', /\bheat|thermodynamic|thermal|change of state|glow/i],
-  ['error and bias', /\bbias|\berror/i],
+  ['heat', /\bheat|warm or cool|thermodynamic|thermal|change of state|glow/i],
+  ['error and bias', /\bbias|\berror|mistake|\bfault|goes wrong|device fails/i],
   ['blood', /blood/i],
   ['atmosphere and climate', /greenhouse|ozone|climate|atmospher|weather|\brain\b|carbon cycle/i],
 ];

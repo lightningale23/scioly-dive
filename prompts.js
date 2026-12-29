@@ -15,6 +15,9 @@ import { specialistPrompts13 } from './catalog-data/specialist-prompts-13.js';
 import { specialistPrompts14 } from './catalog-data/specialist-prompts-14.js';
 import { specialistPrompts15 } from './catalog-data/specialist-prompts-15.js';
 import { specialistPrompts16 } from './catalog-data/specialist-prompts-16.js';
+import { specialistPrompts17 } from './catalog-data/specialist-prompts-17.js';
+import { specialistPrompts18 } from './catalog-data/specialist-prompts-18.js';
+import { partyPrompts } from './catalog-data/party-prompts.js';
 import { sourcedAnswers } from './catalog-data/sourced-answers.js';
 
 // Every prompt is a specialist prompt written from its event's 2027 Division C rules, so the
@@ -25,11 +28,14 @@ const officialEvents = ['Anatomy & Physiology', 'Astronomy', 'Boomilever', 'Bota
   'Remote Sensing', 'Rocks & Minerals', 'Thermodynamics', 'Water Quality', 'Wright Stuff'];
 
 export const events = officialEvents.map(name => [name,
-  [...specialistPrompts, ...specialistPrompts2, ...specialistPrompts3, ...specialistPrompts4, ...specialistPrompts5, ...specialistPrompts6, ...specialistPrompts7, ...specialistPrompts8, ...specialistPrompts9, ...specialistPrompts10, ...specialistPrompts11, ...specialistPrompts12, ...specialistPrompts13, ...specialistPrompts14, ...specialistPrompts15, ...specialistPrompts16].filter(([event]) => event === name)
+  [...specialistPrompts, ...specialistPrompts2, ...specialistPrompts3, ...specialistPrompts4, ...specialistPrompts5, ...specialistPrompts6, ...specialistPrompts7, ...specialistPrompts8, ...specialistPrompts9, ...specialistPrompts10, ...specialistPrompts11, ...specialistPrompts12, ...specialistPrompts13, ...specialistPrompts14, ...specialistPrompts15, ...specialistPrompts16, ...specialistPrompts17, ...specialistPrompts18].filter(([event]) => event === name)
     // Long lists pulled from open reference data (scripts/sourced-answers.mjs) follow the hand-written answers.
     .map(([, prompt, bank]) => [prompt, Object.hasOwn(sourcedAnswers, prompt) ? bank + '; ' + sourcedAnswers[prompt] : bank])]);
 
 expandCatalog(events);
+
+// Prompts only Buffer Party uses. They stay out of `events`, so no Daily, plan or letter-rule variant sees them.
+export const partyEvents = officialEvents.map(name => [name, partyPrompts.filter(([event]) => event === name).map(([, prompt, bank]) => [prompt, bank])]);
 
 // Themed packs are paused with the other non-Daily modes; the last value is the pack's first event.
 export const packs = [

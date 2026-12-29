@@ -1,11 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {questions, questionFor, lockedKrillion} from '../answer-bank.js';
+import {questions, partyQuestions, questionFor, lockedKrillion} from '../answer-bank.js';
 import {krillionLocks} from '../catalog-data/krillion-locks.js';
 import {krillionHolds} from '../catalog-data/krillion-holds.js';
 import { dailyDay } from '../daily-clock.js';
 
-const rows = new Map(questions.flatMap(([, entries]) => entries).map(row => [row.prompt, row]));
+const rows = new Map([...questions, ...partyQuestions].flatMap(([, entries]) => entries).map(row => [row.prompt, row]));
 test('every Krillion lock names an answer that is still on its prompt', () => {
   for (const [prompt, answer] of Object.entries(krillionLocks)) {
     assert(rows.has(prompt), 'locked prompt was removed or reworded: ' + prompt);

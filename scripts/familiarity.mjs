@@ -4,12 +4,12 @@
 // The game reads the generated file; Python is only needed to regenerate it.
 import {execFileSync} from 'node:child_process';
 import {writeFileSync} from 'node:fs';
-import {events} from '../prompts.js';
+import {events, partyEvents} from '../prompts.js';
 import {expandedGroups} from '../coverage.js';
 import {normalize} from '../matching.js';
 
 const spellings=new Map();
-for(const [,entries] of events)for(const [prompt,raw] of entries){
+for(const [,entries] of [...events,...partyEvents])for(const [prompt,raw] of entries){
   for(const names of expandedGroups(prompt.split('\n')[0],raw))for(const name of names){
     const key=normalize(name);
     if(key && !/^\d+$/.test(key) && !spellings.has(key))spellings.set(key,name);
