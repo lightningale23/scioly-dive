@@ -47,6 +47,8 @@ export function mountParty({app, draw, read, save, tone, escapeText, tierNames, 
   const closing = new AbortController(), until = {signal: closing.signal};
   const me = {name: '', buddy: Math.floor(Math.random() * buddies.length), ...read('party', {})};
   if (!buddies[me.buddy]) me.buddy = 0;
+  // Lets a host's ban cover this browser's other tabs.
+  if (!me.browser) { me.browser = crypto.randomUUID(); save('party', me); }
   // The seat is kept per tab, so a reload returns to the same room.
   const seat = solo ? null : (() => { try { return JSON.parse(sessionStorage.getItem('scioly-party-seat')); } catch { return null; } })();
   let code = null, key = seat?.key ?? crypto.randomUUID(), room = null, seen = {}, timer = null, asking = false, busy = false, failures = 0, litAt = 0, brokeAt = -BREAKING, ending = null, screen = '', sent = {}, typing = {};
@@ -105,7 +107,7 @@ export function mountParty({app, draw, read, save, tone, escapeText, tierNames, 
 
   // A room from the server. Replies can arrive out of order, so an older version is ignored.
   function take(next) {
-    if (next.gone) return lost();
+    if (next.gone) return lost(next.by);
     if (room && room.code === next.code && next.v < room.v) return;
     room = next; code = next.code;
     litAt = performance.now() - (next.age ?? 0);
@@ -114,13 +116,17 @@ export function mountParty({app, draw, read, save, tone, escapeText, tierNames, 
     chat.take(next.chat, next.you, next.players?.find(entry => entry.id === next.you)?.name);
   }
   // Dropped from the room: a phone that slept through the lobby takes its seat again; otherwise it's over.
-  async function lost() {
+  async function lost(by) {
     const old = code;
     code = null; room = null; keep();
+    if (by) {
+      history.replaceState(null, '', location.pathname);
+      return landing(by === 'ban' ? `The host banned you from room ${old}.` : `The host kicked you out of room ${old}. You can join again with its code.`);
+    }
     try { await enter({action: 'join', code: old}); } catch (error) { landing(error.message); }
   }
   async function enter(body) {
-    const next = await post({name: me.name, buddy: me.buddy, ...body});
+    const next = await post({name: me.name, buddy: me.buddy, browser: me.browser, ...body});
     seen = {}; take(next); wait();
   }
   // One at a time, in order, so a setting changed just before START still counts.
@@ -207,7 +213,7 @@ export function mountParty({app, draw, read, save, tone, escapeText, tierNames, 
     }
     put($('.partyCode'), `<p>${room.open ? 'PUBLIC' : 'PRIVATE'} ROOM CODE</p><strong>${room.code}</strong><div class="row"${solo ? ' hidden' : ''}><button class="partyButton" data-party="copy">COPY LINK</button>${navigator.share ? '<button class="partyButton" data-party="share">SHARE…</button>' : ''}</div>`);
     put($('#crewCount'), `PLAYERS ${room.players.length} OF ${room.settings.size}`);
-    put($('.partyCrew'), room.players.map(entry => `<li class="${entry.id === room.you ? 'you' : ''}${entry.away ? ' away' : ''}">${face(entry)}<b title="${escapeText(entry.name)}">${escapeText(entry.name)}</b>${entry.id === room.host ? '<small>HOST</small>' : ''}${host && entry.id !== room.you ? `<button data-remove="${entry.id}" aria-label="Remove ${escapeText(entry.name)}">×</button>` : ''}</li>`).join(''));
+    put($('.partyCrew'), room.players.map(entry => `<li class="${entry.id === room.you ? 'you' : ''}${entry.away ? ' away' : ''}">${face(entry)}<b title="${escapeText(entry.name)}">${escapeText(entry.name)}</b>${entry.id === room.host ? '<small>HOST</small>' : ''}${host && entry.id !== room.you ? `<button data-manage="${entry.id}" aria-label="Kick or ban ${escapeText(entry.name)}">⋯</button>` : ''}</li>`).join(''));
     put($('.partySettings'), Object.entries(settingChoices).map(([name, choices]) => host
       ? `<label>${settingLabels[name]}<select data-setting="${name}">${choices.map(([value, label]) => `<option value="${value}" ${room.settings[name] === value ? 'selected' : ''}>${label}</option>`).join('')}</select></label>`
       : `<p>${settingLabels[name]}<br><b>${choices.find(([value]) => value === room.settings[name])?.[1] ?? room.settings[name]}</b></p>`).join(''));
@@ -269,13 +275,14 @@ export function mountParty({app, draw, read, save, tone, escapeText, tierNames, 
     const ids = room.players.map(entry => entry.id).join();
     if (list.ids !== ids) {
       list.ids = ids;
-      list.innerHTML = room.players.map(entry => `<li class="seat" data-seat="${entry.id}"><span class="face" aria-hidden="true">${buddies[entry.buddy][0]}</span><b title="${escapeText(entry.name)}">${escapeText(entry.name)}</b><span class="hearts"></span><span class="heartMeter" aria-hidden="true"><i></i></span><span class="said"></span><span class="typing" aria-hidden="true" hidden><i></i></span></li>`).join('');
+      list.innerHTML = room.players.map(entry => `<li class="seat" data-seat="${entry.id}"><span class="face" aria-hidden="true">${buddies[entry.buddy][0]}</span><b title="${escapeText(entry.name)}">${escapeText(entry.name)}</b><span class="hearts"></span><span class="heartMeter" aria-hidden="true"><i></i></span><span class="said"></span><span class="typing" aria-hidden="true" hidden><i></i></span><button type="button" class="manage" data-manage="${entry.id}" aria-label="Kick or ban ${escapeText(entry.name)}" title="Kick or ban" hidden>⋯</button></li>`).join('');
     }
     layout();
     for (const entry of room.players) {
       const element = list.querySelector(`[data-seat="${entry.id}"]`), out = entry.hearts < 1;
       element.className = 'seat' + (entry.id === room.you ? ' you' : '') + (entry.id === room.holder ? ' turn' : '') + (out ? ' out' : '') + (entry.away ? ' away' : '') + (ending?.crowned && entry.id === room.winner ? ' winner' : '');
       put(element.querySelector('.hearts'), out ? 'OUT' : `<span aria-hidden="true">${'♥'.repeat(entry.hearts)}</span><span class="srOnly">${entry.hearts} ${entry.hearts === 1 ? "heart" : "hearts"}</span>`);
+      element.querySelector('.manage').hidden = room.host !== room.you || entry.id === room.you || Boolean(ending);
       // One section per answer, in its rarity's color, with a thin gap after each.
       let from = 0;
       const stops = entry.bar.map(([points, size]) => { const start = from, end = from += size / 6, gap = end - Math.min(.9, size / 24); return `${tierColors[points]} ${start}% ${gap}%,#0e192b ${gap}% ${end}%`; });
@@ -475,7 +482,7 @@ export function mountParty({app, draw, read, save, tone, escapeText, tierNames, 
     let reply;
     try { reply = await post({action: 'answer', answer: typed, turn}); } catch (error) { reply = {status: 'error', message: error.message}; }
     busy = false; input.readOnly = false;
-    if (reply.gone) return lost();
+    if (reply.gone) return lost(reply.by);
     if (reply.room) take(reply.room);
     if (!input.isConnected || room?.round !== round) return;
     const shown = escapeText(typed);
@@ -529,7 +536,30 @@ export function mountParty({app, draw, read, save, tone, escapeText, tierNames, 
       `<tr class="${entry.id === room.winner ? 'won' : ''}"><td>${face(entry)} ${escapeText(entry.name)}</td><td>${entry.best ? escapeText(entry.best.answer) + `<small>${tierNames[entry.best.points]}</small>` : '–'}</td><td class="num">${entry.answers}</td><td class="num">${entry.points}</td></tr>`).join('') + '</tbody></table>');
     put($('#partyAgain'), caller ? '<button class="partyButton main" data-party="again">PLAY AGAIN</button>' : `<p class="partyLead">Waiting for ${escapeText(brief(player(room.host)?.name ?? 'the host'))} to start another.</p>`);
   }
+  // The host's choice for one player, in the lobby or during a game.
+  const box = document.createElement('dialog');
+  box.className = 'partyManage'; box.setAttribute('aria-labelledby', 'manageTitle');
+  function manage(id) {
+    const who = player(id);
+    if (!who || room.host !== room.you || id === room.you) return;
+    box.who = id;
+    box.innerHTML = `<h2 id="manageTitle">${face(who)} ${escapeText(brief(who.name))}</h2>
+      <button type="button" class="partyButton" value="kick">KICK<small>Takes them out. They can join again.</small></button>
+      <button type="button" class="partyButton ban" value="ban">BAN<small>Takes them out and keeps them out of this room.</small></button>
+      <button type="button" class="partyButton" value="">CANCEL</button>`;
+    document.body.append(box);
+    if (!box.open) box.showModal();
+  }
+  box.addEventListener('click', event => {
+    const choice = event.target.closest('button');
+    if (!choice && event.target !== box) return;
+    if (choice?.value) act(choice.value, {id: box.who});
+    box.close();
+  });
+  box.addEventListener('close', () => { box.remove(); if (screen === 'game') $('.answer')?.focus({preventScroll: true}); });
+
   function show() {
+    if (box.open && (!player(box.who) || room.host !== room.you || room.phase === 'over')) box.close();
     if (room.phase !== 'over') ending = null;
     if (room.phase === 'lobby') { seen = {}; lobby(); }
     else if (room.phase === 'play') game();
@@ -542,13 +572,13 @@ export function mountParty({app, draw, read, save, tone, escapeText, tierNames, 
   app.addEventListener('click', event => {
     const control = event.target.closest('button');
     if (!control) return;
-    const {buddy, join, remove, party} = control.dataset;
+    const {buddy, join, manage: who, party} = control.dataset;
     if (buddy) {
       me.buddy = Number(buddy); save('party', me);
       for (const button of app.querySelectorAll('[data-buddy]')) button.setAttribute('aria-pressed', String(button === control));
     }
     if (join) go({action: 'join', code: join});
-    if (remove) act('remove', {id: Number(remove)});
+    if (who) manage(Number(who));
     if (party === 'host') go({action: 'create', open: false});
     if (party === 'public') go({action: 'create', open: true});
     if (party === 'quick') go({action: 'quick'});
@@ -573,7 +603,7 @@ export function mountParty({app, draw, read, save, tone, escapeText, tierNames, 
   }, until);
 
   // Takes the page away again, for the /dev page's other tools.
-  const close = () => { closing.abort(); clearTimeout(timer); clearInterval(beat); clearInterval(painting); chat.stop(); code = null; room = null; screen = ''; };
+  const close = () => { closing.abort(); clearTimeout(timer); clearInterval(beat); clearInterval(painting); chat.stop(); box.close(); code = null; room = null; screen = ''; };
   if (solo) { me.name ||= 'You'; enter({action: 'create'}); return close; }
   landing();
   // Back to the room this tab was in, unless its link names another one.

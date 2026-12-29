@@ -207,14 +207,24 @@ test('a room over the API: create, join, start, answer', async () => {
   } finally { Date.now = realNow; }
 });
 
-test('quick play fills a waiting public room, and a removed player stays out', async () => {
+test('quick play fills a waiting public room, and a kicked player may come back but a banned one stays out', async () => {
   const one = await call(11, {action: 'quick', buddy: 0}), two = await call(12, {action: 'quick', buddy: 1});
   assert.equal(one.code, two.code);
   assert(two.startsIn > 0);
   assert((await call(13, {action: 'list'})).rooms.some(room => room.code === one.code));
-  await call(11, {action: 'remove', code: one.code, id: two.you});
-  assert.equal((await call(12, {action: 'state', code: one.code})).gone, true);
-  assert.equal((await call(12, {action: 'join', code: one.code})).code, 403);
+  const {code} = one, browser = crypto.randomUUID();
+  await call(12, {action: 'kick', code, id: one.you}); // only the host can
+  assert.equal((await call(11, {action: 'state', code})).players.length, 2);
+  await call(11, {action: 'kick', code, id: two.you});
+  assert.equal((await call(12, {action: 'state', code})).by, 'kick');
+  const back = await call(12, {action: 'join', code, browser});
+  assert.equal(back.players.length, 2);
+  assert(!JSON.stringify(back).includes('browser'));
+  await call(11, {action: 'ban', code, id: back.you});
+  assert.equal((await call(12, {action: 'state', code})).by, 'ban');
+  assert.equal((await call(12, {action: 'join', code})).code, 403);
+  assert.equal((await call(14, {action: 'join', code, browser})).code, 403); // another tab of that browser
+  assert.equal((await call(14, {action: 'join', code})).players.length, 2);
 });
 
 test('the word filter masks slurs but not science', () => {
@@ -258,4 +268,12 @@ test('the flask’s buffer holds its pH until the acid has used it up', async ()
   // Half used up, the pH is the pKa; the crash comes only after the last of the buffer.
   assert.ok(Math.abs(acidity(CRITICAL / 2) - 6.35) < .05);
   assert.ok(acidity(CRITICAL * .9) > 5 && acidity(CRITICAL * 1.2) < 3);
+});
+
+test('kicking whoever holds the flask passes it on, and kicking the last rival ends the game', () => {
+  const room = game(), [a, b, c] = room.players.map(player => player.id);
+  party.kick(room, a, 5000);
+  assert.equal(room.holder, b);
+  party.kick(room, c, 6000, true);
+  assert.deepEqual([room.phase, room.winner], ['over', b]);
 });

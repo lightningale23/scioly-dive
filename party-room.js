@@ -56,17 +56,18 @@ export const bankFor = room => rowFor(room.event, room.prompt).bank;
 
 export function newRoom(code, open, settings, now) {
   return {code, open: Boolean(open), settings: cleanSettings(settings), phase: 'lobby', players: [], host: null, nextId: 1,
-    round: 0, turn: 0, asked: [], removed: [], activeAt: now};
+    round: 0, turn: 0, asked: [], banned: [], kicked: [], activeAt: now};
 }
 // Adds a player, or finds the one who already has this key (a reload). Returns null when the room is full.
-export function join(room, {key, name, buddy}, now) {
+export function join(room, {key, browser, name, buddy}, now) {
   const known = room.players.find(player => player.key === key);
+  room.kicked = (room.kicked ?? []).filter(entry => entry !== key);
   if (known) { known.seen = now; return known; }
   if (room.players.length >= room.settings.size) return null;
   const id = room.nextId++;
   buddy = Number.isInteger(buddy) && buddyNames[buddy] ? buddy : 0;
   const shown = cleanName(name) || buddyNames[buddy] + ' ' + id;
-  const player = {id, key, name: shown, buddy, hearts: 0, meter: 0, points: 0, answers: 0, seen: now};
+  const player = {id, key, ...(browser && {browser}), name: shown, buddy, hearts: 0, meter: 0, points: 0, answers: 0, seen: now};
   room.players.push(player);
   room.host ??= id;
   room.activeAt = now;
@@ -84,12 +85,18 @@ export function say(room, id, text, now) {
   room.activeAt = now;
   return null;
 }
-// The host takes someone out; their key can't come back to this room.
-export function remove(room, id, now) {
+// The host takes someone out. After a kick they may join again; a ban keeps out their tab and their browser.
+// Nobody has an account, so another browser or a private window gets around a ban.
+export function kick(room, id, now, ban = false) {
   const player = room.players.find(entry => entry.id === id);
-  if (player) room.removed.push(player.key);
+  if (!player) return;
+  if (ban) room.banned = [...room.banned ?? [], player.key, ...(player.browser ? [player.browser] : [])];
+  else room.kicked = [...room.kicked ?? [], player.key].slice(-50);
   leave(room, id, now);
 }
+export const isBanned = (room, {key, browser}) => (room.banned ?? []).some(entry => entry === key || entry === browser);
+// Why someone who isn't in the room any more was taken out, if they were.
+export const outBy = (room, key) => room?.banned?.includes(key) ? 'ban' : room?.kicked?.includes(key) ? 'kick' : undefined;
 const gone = (room, now) => room.players.filter(player => now - player.seen > (room.open ? PUBLIC_AWAY : LOBBY_AWAY));
 export const alive = room => room.players.filter(player => player.hearts > 0);
 export function leave(room, id, now) {

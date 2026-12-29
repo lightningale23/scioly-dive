@@ -2,7 +2,7 @@
 // but the room lives in this browser and bots fill the other seats, so it costs no storage and no AI checks.
 // `post` answers the page's requests the way api/party.js does; `control` is what the DEV tab's buttons do.
 import {matchAnswer} from './matching.js';
-import {cleanDraft, say, accept, advance, alive, bankFor, canAnswer, cleanSettings, isUsed, join, newRoom, PROMPT_TIME, remove, start, toLobby, view} from './party-room.js';
+import {cleanDraft, say, accept, advance, alive, bankFor, canAnswer, cleanSettings, isUsed, join, newRoom, PROMPT_TIME, kick, start, toLobby, view} from './party-room.js';
 import {buddyNames, CRITICAL} from './party-buddies.js';
 
 // How often each kind of bot fails to answer and lets the flask run.
@@ -74,7 +74,8 @@ export function soloParty({day, bots = 4, skill = 'normal', now = Date.now, rand
       const next = cleanSettings(settings, room.settings);
       if (room.phase === 'lobby') room.settings = {...next, size: Math.max(next.size, room.players.length)};
     },
-    remove({id}) { if (room.phase === 'lobby' && id !== me) remove(room, id, now()); },
+    kick({id}) { if (id !== me) kick(room, id, now()); },
+    ban({id}) { if (id !== me) kick(room, id, now(), true); },
   };
   async function post(body) {
     step();

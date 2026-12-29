@@ -532,6 +532,9 @@ body.keyboard .partySay{font-size:17px}body.keyboard .partySay small{font-size:1
 body:has(.devTools:not([hidden])) .partyChat.float:not(.open){display:none}
 @media(max-width:600px){.partyTop .chatButton{display:none}.partyDock .chatButton{display:inline-block}}
 body.keyboard .partyChat.float.open .chatLog{height:calc(var(--visible,400px)*.55 - 110px)}
+/* The host's kick and ban. */
+.seat .manage{position:absolute;top:-2px;right:-2px;width:30px;height:28px;padding:0;border:0;background:none;color:#a8bad2;font-size:22px;line-height:20px}.seat .manage[hidden]{display:none}.seat .manage:is(:hover,:focus-visible){color:#fff;background:#2a4664}
+.partyManage{width:min(340px,calc(100% - 26px));padding:18px}.partyManage[open]{display:grid;gap:10px}.partyManage h2{margin:0;text-shadow:none;font-weight:400;font-size:24px;overflow-wrap:anywhere}.partyManage small{display:block;color:#a8bad2;font-size:16px;letter-spacing:0}.partyManage .ban{border-color:#ff4d5e;color:#ff9cbb}
 /* The end of a game: the prompt makes way for the winner, and the results fade in after the table. */
 .partyGame .promptCard{transition:opacity .4s}.partyGame.crowned .promptCard{opacity:0}
 .crowned .middle .partySay,.crowned .wide .middle .partySay{top:var(--cy,50%);transform:translate(-50%,-50%);width:max-content;max-width:min(460px,86%);font-size:clamp(36px,8vw,58px);line-height:1;color:#ffe588;animation:crownIn .5s cubic-bezier(.2,1.6,.4,1) backwards}.crowned .wide .middle .partySay{top:50%;max-width:100%}.crowned .partySay b{font-weight:400}

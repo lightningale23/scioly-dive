@@ -12,7 +12,7 @@ import {partyOpen} from '../features.js';
 import {data, hash, swap, today} from '../dive-storage.js';
 import {judgeAnswer, judgeConfigured, judgmentKey, ruling} from '../judge.js';
 import {maskContacts, maskName, maskWords} from '../party-words.js';
-import {accept, advance, bankFor, canAnswer, cleanDraft, cleanName, cleanSettings, isUsed, join, leave, newRoom, pause, release, remove, say, start, toLobby, view, HOLD} from '../party-room.js';
+import {accept, advance, bankFor, canAnswer, cleanDraft, cleanName, cleanSettings, isBanned, isUsed, join, kick, leave, newRoom, outBy, pause, release, say, start, toLobby, view, HOLD} from '../party-room.js';
 
 const READ_FOR = 500, CHATTING = 20000, READ_CHATTING = 200, IDLE = 1800, LIST_FOR = 300000, SEEN_EVERY = 15000, AI_PER_TURN = 2;
 const dailyRooms = Number(process.env.PARTY_DAILY_ROOMS || 40), judgeLimit = Number(process.env.PARTY_JUDGE_LIMIT || 120);
@@ -113,12 +113,12 @@ async function create(open, body, key) {
 }
 async function enter(code, body, key) {
   const done = await change(code, (room, now) => {
-    if (room.removed.includes(key)) return {removed: true, skip: true};
+    if (isBanned(room, {key, browser: body.browser})) return {banned: true, skip: true};
     const player = join(room, {...body, key}, now);
     return player ? {id: player.id} : {full: true, skip: true};
   });
   if (!done) throw new Refusal(404, 'No room has that code. It may have closed.');
-  if (done.removed) throw new Refusal(403, 'The host took you out of that room.');
+  if (done.banned) throw new Refusal(403, 'The host banned you from that room.');
   if (done.full) throw new Refusal(409, 'That room is full.');
   return view(done.room, done.id, Date.now());
 }
@@ -203,6 +203,8 @@ export default async function handler(req, res) {
     // A player is a random key their tab made up; only its hash is stored, and it is never shown to others.
     if (typeof body.key !== 'string' || !/^[\da-f-]{36}$/.test(body.key)) return reply(400, {error: 'Invalid request'});
     const key = hash(body.key).slice(0, 24);
+    // The browser's own random id, only so a ban covers its other tabs.
+    body.browser = typeof body.browser === 'string' && /^[\da-f-]{36}$/.test(body.browser) ? hash('browser:' + body.browser).slice(0, 24) : undefined;
     const address = hash(String(req.headers['x-forwarded-for'] || req.socket?.remoteAddress || '').split(',')[0].trim());
     if (['create', 'join', 'quick'].includes(action)) {
       // Generous, since a whole school can share one address.
@@ -220,6 +222,7 @@ export default async function handler(req, res) {
     if (!/^[A-Z]{4}$/.test(code)) return reply(400, {error: 'A room code is four letters.'});
     if (action === 'join') return reply(200, await enter(code, body, key));
 
+    const gone = room => ({gone: true, by: outBy(room, key)});
     const mine = room => room?.players.find(player => player.key === key);
     if (action === 'state') {
       let {room, draft} = await glance(code), me = mine(room);
@@ -240,12 +243,12 @@ export default async function handler(req, res) {
         const kept = recent.get(code);
         if (kept) kept.draft = draft;
       }
-      return reply(200, me ? view(room, me.id, Date.now(), draft) : {gone: true});
+      return reply(200, me ? view(room, me.id, Date.now(), draft) : gone(room));
     }
     if (action === 'answer') {
       if (typeof body.answer !== 'string' || !body.answer.trim() || body.answer.length > 80 || !Number.isInteger(body.turn)) return reply(400, {error: 'Invalid answer'});
       const done = await answer(code, key, body), me = mine(done?.room);
-      if (!me) return reply(200, {gone: true});
+      if (!me) return reply(200, gone(done?.room));
       return reply(200, {status: done.status, suggestion: done.suggestion, room: view(done.room, me.id, Date.now(), done.draft)});
     }
     let refused;
@@ -264,12 +267,13 @@ export default async function handler(req, res) {
         const next = cleanSettings(body.settings, room.settings);
         room.settings = {...next, size: Math.max(next.size, room.players.length)}; room.activeAt = now;
       },
-      remove: (room, me, now) => { if (room.phase !== 'play' && room.host === me.id && body.id !== me.id) remove(room, body.id, now); },
+      kick: (room, me, now) => { if (room.host === me.id && body.id !== me.id) kick(room, body.id, now); },
+      ban: (room, me, now) => { if (room.host === me.id && body.id !== me.id) kick(room, body.id, now, true); },
     };
     if (!Object.hasOwn(acts, action)) return reply(400, {error: 'Invalid request'});
     const done = await change(code, (room, now) => { const me = mine(room); if (!me) return {skip: true}; me.seen = now; return acts[action](room, me, now); }, action === 'say');
     const me = mine(done?.room);
-    return reply(200, me ? {...view(done.room, me.id, Date.now(), done.draft), ...(refused && {refused})} : {gone: true});
+    return reply(200, me ? {...view(done.room, me.id, Date.now(), done.draft), ...(refused && {refused})} : gone(done?.room));
   } catch (error) {
     if (error instanceof Refusal) return reply(error.code, {error: error.message});
     console.error('Buffer Party failed:', error.message);
