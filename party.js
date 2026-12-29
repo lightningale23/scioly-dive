@@ -15,7 +15,8 @@ const flaskArt = '<svg viewBox="0 0 11 13" aria-hidden="true">' + FLASK.flatMap(
 // Universal indicator, from a fresh buffer to an exhausted one, by how long this turn has lasted
 // in shortest turns (the room's setting). It starts over on every pass; no turn can end in a pop before 1.
 const INDICATOR = [[0, '#8f7bff'], [.55, '#4aa8ff'], [1, '#ffd23d'], [1.4, '#ff9a3d'], [CRITICAL, '#ff4d5e']];
-const STAGES = [[0, 'STABLE', 'can’t pop yet'], [1, 'UNSTABLE', 'could pop any second'], [CRITICAL, 'CRITICAL', 'about to blow']];
+// Names for the CSS and the ticking only; the page never spells them out.
+const STAGES = [[0, 'stable'], [1, 'unstable'], [CRITICAL, 'critical']];
 const stageAt = (list, age) => list.filter(([from]) => age >= from).pop() ?? list[0];
 
 // The table is a flat circle seen from an angle: a point at `angle` (0 right, 90° nearest you) and `reach`
@@ -212,7 +213,6 @@ export function mountParty({app, draw, read, save, tone, escapeText, tierNames, 
       screen = 'game';
       app.innerHTML = `<section class="partyGame"><div class="partyTop"><span></span><button class="chip" data-party="leave">LEAVE</button></div>
         <article class="promptCard"></article>
-        <p class="flaskState"><b></b> <span></span></p>
         <div class="partyTable"><svg class="bench" aria-hidden="true"><path class="side"/><path class="top"/><path class="grain"/><path class="beam"/><path class="track"/><path class="notch"/><path class="gauge" pathLength="100"/></svg><ul class="seats"></ul><div class="flask" hidden><i>${flaskArt}</i></div></div>
         <p class="partySay" role="status"></p><p class="partyTyped" aria-hidden="true" hidden><b></b><span></span></p>
         <div class="partyDock"></div></section>`;
@@ -354,13 +354,10 @@ export function mountParty({app, draw, read, save, tone, escapeText, tierNames, 
     const age = (performance.now() - litAt) / 1000, turns = age / room.settings.turn, heat = Math.min(1, Math.max(0, turns) / GAUGE_FULL);
     flask.hidden = !holding;
     game.classList.toggle('idle', !holding);
-    const [, stage, meaning] = stageAt(STAGES, turns), color = stageAt(INDICATOR, turns)[1];
-    game.dataset.stage = !holding || age < 0 ? 'idle' : stage.toLowerCase();
+    const [, stage] = stageAt(STAGES, turns), color = stageAt(INDICATOR, turns)[1];
+    game.dataset.stage = !holding || age < 0 ? 'idle' : stage;
     game.style.setProperty('--heat', holding ? heat.toFixed(3) : 0); game.style.setProperty('--shade', color);
     game.style.setProperty('--beat', Math.max(.22, 1.1 - heat * .9).toFixed(2) + 's');
-    const [label, note] = $('.flaskState').children;
-    put(label, !holding ? 'POP!' : age < 0 ? 'READY IN ' + Math.ceil(-age) : room.checking ? 'PAUSED' : stage);
-    put(note, !holding ? 'new flask coming' : age < 0 ? 'read the prompt' : room.checking ? 'checking an answer' : meaning);
     if (!holding) { table && (table.holder = null); return; }
     const angle = angleOf(room.holder), {cx, cy, rx, ry} = table;
     if (table.holder !== room.holder || table.fresh) {
@@ -378,7 +375,7 @@ export function mountParty({app, draw, read, save, tone, escapeText, tierNames, 
     const now = performance.now();
     if (now >= nextTick) {
       nextTick = now + Math.max(280, 1000 - heat * 800);
-      tone(stage === 'CRITICAL' ? 300 : stage === 'UNSTABLE' ? 230 : 180);
+      tone(stage === 'critical' ? 300 : stage === 'unstable' ? 230 : 180);
       if (turns > 1) { const box = flask.getBoundingClientRect(); bubbles(box.left + box.width / 2, box.top + 6, 2, 8); }
     }
   }
