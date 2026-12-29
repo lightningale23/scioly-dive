@@ -95,8 +95,9 @@ export function partyChat({send, toAnswer}) {
     },
     // Called as this player's turn begins.
     turn(on) {
+      const begins = on && !element.classList.contains('turn');
       element.classList.toggle('turn', on);
-      if (on && inGame && isOpen && !input.value) close();
+      if (begins && inGame && isOpen && !input.value) close();
     },
     focused: () => element.contains(document.activeElement),
     reset() { messages = []; muted = new Set(); seen = 0; input.value = ''; log.replaceChildren(); element.remove(); },

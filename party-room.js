@@ -138,6 +138,7 @@ function light(room, holder, at, day, random) {
   [room.event, room.prompt] = fresh[Math.floor(random() * fresh.length)];
   room.asked = [...room.asked, room.prompt].slice(-60);
   Object.assign(room, {round: room.round + 1, used: [], given: {}, lap: null, fresh: null});
+  for (const player of room.players) player.now = null; // each player's latest answer on this prompt
   fuse(room, holder, at, random);
 }
 // A fresh flask for the prompt in play.
@@ -259,6 +260,7 @@ export function accept(room, {canonical, points, judged, fact}, now) {
   room.used.push(normalize(canonical));
   player.seen = now;
   player.points += points; player.answers++;
+  player.now = {answer: canonical, points};
   room.given = {...room.given, [player.id]: (room.given?.[player.id] ?? 0) + 1};
   // Someone who can't hold another heart keeps a full meter, so only what fits is added.
   const most = Math.max(4, room.settings.hearts), size = player.hearts < most ? points : Math.min(points, METER - player.meter);
@@ -277,7 +279,7 @@ export function view(room, id, now, draft) {
   return {
     v: room.version, code: room.code, open: room.open, settings: room.settings, phase: room.phase, you: id, host: room.host, now, round: room.round,
     startsIn: room.startAt ? Math.max(0, room.startAt - now) : null,
-    players: room.players.map(({id, name, buddy, hearts, meter, bar, points, answers, best, seen}) => ({id, name, buddy, hearts, meter, bar: bar ?? [], points, answers, best: best ?? null, away: now - seen > GAME_AWAY})),
+    players: room.players.map(({id, name, buddy, hearts, meter, bar, points, answers, best, now: said, seen}) => ({id, name, buddy, hearts, meter, bar: bar ?? [], points, answers, best: best ?? null, said: said ?? null, away: now - seen > GAME_AWAY})),
     chat: (room.chat ?? []).map(({id, from, name, text}) => ({id, from, name, text})),
     ...(room.phase !== 'lobby' && {
       event: room.event, prompt: room.prompt, holder: room.pop || !playing ? null : room.holder, turn: room.turn, last: room.last,

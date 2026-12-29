@@ -444,13 +444,18 @@ body.calm .diveScreen.playing .promptCard{animation:cardDive 3s both}body.calm.k
 .partyCrew .away,.seat.away{opacity:.55}
 .partySettings{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
 
-.partyGame{--heat:0;--shade:#8f7bff;position:relative;height:100vh;height:100dvh;min-height:560px;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto minmax(0,1fr) auto auto;gap:8px;width:min(860px,100%);margin:0 auto;padding:12px 16px max(14px,env(safe-area-inset-bottom))}
+.partyGame{--heat:0;--shade:#8f7bff;position:relative;height:100vh;height:100dvh;min-height:560px;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto;gap:8px;width:min(980px,100%);margin:0 auto;padding:12px 16px max(14px,env(safe-area-inset-bottom))}
 /* The edge of the screen glows harder and beats faster as the flask ages. */
 .partyGame::before{content:"";position:fixed;inset:0;z-index:7;pointer-events:none;box-shadow:inset 0 0 calc(30px + var(--heat)*150px) var(--shade);opacity:calc(var(--heat)*.75);transition:opacity .3s}
 .partyGame[data-stage=unstable]::before,.partyGame[data-stage=critical]::before{animation:partyThrob var(--beat,1s) ease-in-out infinite alternate}
 @keyframes partyThrob{from{opacity:calc(var(--heat)*.3)}to{opacity:calc(var(--heat)*.9)}}
-.partyTop{display:flex;justify-content:space-between;align-items:center;min-height:32px;color:#b9c9dc;letter-spacing:.08em}
-.partyGame .promptCard{width:min(560px,100%);margin:0 auto;padding:12px 18px}.partyGame .promptCard h1{font-size:clamp(23px,3.4vw,31px);margin-top:4px}.partyGame .promptCard .event{font-size:16px}
+.partyTop{display:flex;align-items:center;gap:8px;min-height:32px;color:#b9c9dc;letter-spacing:.08em}
+.partyGame .promptCard{width:100%;margin:0 auto;padding:10px 16px}.partyGame .promptCard h1{font-size:23px;margin-top:3px}.partyGame .promptCard .event{font-size:16px}
+/* The prompt and whose turn it is: in the middle of the table, or above it and in it on small screens. */
+.middle{position:absolute;inset:0;pointer-events:none}.middle .promptCard{position:absolute;top:0;left:0;right:0}.middle .partySay{position:absolute;z-index:1;left:50%;top:var(--cy,50%);width:min(240px,60%);transform:translate(-50%,-50%)}
+.wide .middle{inset:auto;left:50%;top:var(--cy,50%);width:var(--wide,400px);transform:translate(-50%,-50%);z-index:1}.wide .middle .promptCard{position:static;padding:0;background:none;border:0;box-shadow:none;text-align:center}.wide .middle .promptCard h1{font-size:28px}.wide .middle .promptCard .event{font-size:18px}
+.wide .middle .partySay{top:calc(100% + 8px);width:100%;transform:translateX(-50%)}
+.middle .partySay.pop{z-index:960;position:absolute;left:50%;top:var(--cy,50%);transform:translate(-50%,-50%);width:max-content;max-width:min(430px,92%);padding:10px 16px;background:#160d18f5;border:2px solid #ff4d5e}.wide .middle .partySay.pop{top:calc(100% + 8px);transform:translateX(-50%);width:max-content;max-width:100%}.wide .middle:has(.pop){z-index:960}
 .partyTable{position:relative;isolation:isolate;min-height:0;min-width:0}
 .bench{position:absolute;inset:0;width:100%;height:100%;overflow:visible;fill:none}
 .bench .side{fill:#0a1422;stroke:#22405c;stroke-width:2}.bench .top{fill:#16293f;stroke:#3f6d8c;stroke-width:2}.bench .grain{stroke:#23405a;stroke-width:1.5}
@@ -462,7 +467,7 @@ body.calm .diveScreen.playing .promptCard{animation:cardDive 3s both}body.calm.k
 .seat .heartMeter{display:block;height:9px;margin:4px 2px 0;background:#23364d}.seat .heartMeter i{display:block;height:100%;background:var(--bar,none);clip-path:inset(0 calc(100% - var(--full,0%)) 0 0);transition:clip-path .4s}.seat.turn .heartMeter{background:#0e192b}
 .seat.you b{color:var(--cyan)}.seat.turn{z-index:950!important;border-color:var(--shade);background:#22334a;box-shadow:0 0 0 3px var(--shade),0 0 26px var(--shade)}.seat.out .face{filter:grayscale(1)}.seat.out>*{opacity:.45}
 /* Anchored at its base, so it swells upward off the table: about twice as tall by the time it blows. */
-.flask{position:absolute;left:50%;top:50%;z-index:900;width:0;height:0;color:var(--shade);transition:left .4s ease-in-out,top .4s ease-in-out;pointer-events:none}
+.flask{position:absolute;left:50%;top:50%;z-index:5;width:0;height:0;color:var(--shade);transition:left .4s ease-in-out,top .4s ease-in-out;pointer-events:none}
 .flask i{position:absolute;bottom:0;left:0;display:block;height:var(--tall,90px);aspect-ratio:11/13;margin-left:calc(var(--tall,90px)*-.423)}
 .flask svg{display:block;width:100%;height:100%;shape-rendering:crispEdges;overflow:visible;transform-origin:50% 100%;scale:calc(.62 + var(--heat)*.68);filter:drop-shadow(0 0 calc(4px + var(--heat)*16px) var(--shade));transition:scale .15s linear}
 .flask .cracks{opacity:0}.partyGame[data-stage=critical] .cracks{opacity:.85}
@@ -473,10 +478,10 @@ body.calm .diveScreen.playing .promptCard{animation:cardDive 3s both}body.calm.k
 @keyframes flaskBob{from{transform:translateY(0)}to{transform:translateY(-4px)}}
 @keyframes flaskSwell{from{transform:scale(.97,1.02)}to{transform:scale(1.09,.97)}}
 @keyframes flaskRattle{0%{transform:translate(-3px,0) rotate(-3deg)}50%{transform:translate(3px,-2px) rotate(3deg)}100%{transform:translate(-2px,-1px) rotate(-2deg)}}
-.partySay{min-height:46px;margin:0;text-align:center;font-size:20px;line-height:1.15;color:#d5e2f1;overflow-wrap:anywhere}.partySay em{font-style:normal;color:var(--ink,var(--cyan))}.partySay small{display:block;font-size:17px;color:#a8bad2}
-.partySay,.partyTyped{grid-column:1;grid-row:4}.typing .partySay .who{opacity:0}
-.partyTyped{z-index:1;place-self:start center;max-width:100%;margin:0;padding:0 10px;background:#08101d;box-shadow:0 1px var(--shade);font-size:22px;line-height:22px;color:#fff;display:flex;min-width:0;white-space:pre}.partyTyped[hidden]{display:none}
-.partyTyped b{font-weight:400;color:#a8bad2;flex:none}.partyTyped span{min-width:0;overflow:hidden;display:flex;justify-content:flex-end}.partyTyped::after{content:"";flex:none;width:9px;height:18px;margin:3px 0 0 2px;background:var(--shade);animation:caretBlink .8s steps(2) infinite}
+.partySay{margin:0;text-align:center;font-size:21px;line-height:1.15;color:#d5e2f1;overflow-wrap:anywhere}.partySay small{display:block;font-size:17px;color:#a8bad2}
+.seat .said,.seat .typing{position:absolute;top:calc(100% + 5px);left:50%;transform:translateX(-50%);max-width:150px;padding:0 7px;background:#08101de0;font-size:18px;line-height:20px;white-space:pre;overflow:hidden;text-overflow:ellipsis;color:var(--ink)}.seat .said:empty,.seat .typing[hidden],.seat:has(.typing:not([hidden])) .said{display:none}
+.seat .typing{display:flex;justify-content:flex-end;max-width:230px;padding:1px 7px;color:#fff;background:#08101d;box-shadow:0 0 0 1px var(--shade);font-size:20px;text-overflow:clip}.seat .typing i{flex:none;font-style:normal}.seat .typing::after{content:"";flex:none;width:8px;height:16px;margin:2px 0 0 2px;background:var(--shade);animation:caretBlink .8s steps(2) infinite}
+.seat[data-side=left] .typing{left:0;transform:none}.seat[data-side=right] .typing{left:auto;right:0;transform:none}
 @keyframes caretBlink{to{opacity:0}}
 .partyGame.mine .answer{border-color:#ffe588;outline-color:#ffe588;box-shadow:0 0 0 3px #ffe58855}.partyGame.mine .partySay{color:#ffe588}
 .partyGame .answerDock{width:min(590px,100%)}
@@ -485,20 +490,19 @@ body.calm .diveScreen.playing .promptCard{animation:cardDive 3s both}body.calm.k
 body:has(.partyGame) header [data-panel=menu],body.keyboard:has(.partyGame) #tools{display:none}
 @media(max-width:600px){
  .party{padding:52px 12px 36px}.partyPair{grid-template-columns:1fr}.party .buddies{grid-template-columns:repeat(5,1fr)}.partySettings{grid-template-columns:1fr 1fr}
- .partyGame{padding-inline:10px}.seat{width:78px;padding:2px 3px 5px}.seat .face{font-size:25px}.seat b{font-size:16px}.seat .hearts{font-size:17px;min-height:17px}
+ .partyGame{padding-inline:10px}.seat{width:78px;padding:2px 3px 5px}.seat .face{font-size:25px}.seat b{font-size:16px}.seat .hearts{font-size:17px;min-height:17px}.seat .said{max-width:104px}.seat .typing{max-width:200px}
  .partyScores{font-size:17px}
 }
 /* With a phone keyboard up: everything still fits in what is left of the screen. */
 body.keyboard:has(.partyGame){min-height:0;height:var(--visible,100svh);overflow:hidden}body.keyboard:has(.partyGame) main{min-height:0;height:100%}
-body.keyboard .partyGame{min-height:0;height:var(--visible,100svh);gap:4px;padding-top:6px;padding-bottom:6px;grid-template-rows:auto minmax(0,1fr) auto auto}
+body.keyboard .partyGame{min-height:0;height:var(--visible,100svh);gap:4px;padding-top:6px;padding-bottom:6px;grid-template-rows:minmax(0,1fr) auto}
 body.keyboard .partyTop{display:none}body.keyboard .partyGame .promptCard{padding:3px 12px 5px}body.keyboard .partyGame .promptCard h1{font-size:19px;margin-top:0}
 body.keyboard .seat{width:72px;padding:0 3px 2px}body.keyboard .seat .face{font-size:18px}body.keyboard .seat b{font-size:14px;line-height:1}body.keyboard .seat .hearts{font-size:14px;min-height:13px}body.keyboard .seat .heartMeter{height:6px;margin-top:1px}
-body.keyboard :is(.partySay,.partyTyped){grid-row:3}body.keyboard .partyTyped{font-size:18px;line-height:18px}body.keyboard .partyTyped::after{height:14px;margin-top:2px}
-body.keyboard .partySay{min-height:20px;max-height:20px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:16px;line-height:20px}body.keyboard .partySay small{display:inline;margin-left:8px;font-size:16px}
+body.keyboard .partySay{font-size:17px}body.keyboard .partySay small{font-size:15px}body.keyboard .seat :is(.said,.typing){top:calc(100% + 3px);font-size:16px;line-height:17px}
 /* Room chat (party-chat.js): a box in the lobby and results; in the game, a corner that shows new lines
    and opens with / or its button. */
 .partyChat{min-width:0;background:#0b1526ee;border:2px solid #203658;padding:10px 12px;font-size:18px;line-height:1.2}
-.chatHead{display:flex;align-items:center;gap:10px;margin-bottom:6px;color:#c9d9ec;letter-spacing:.14em}.chatHead b{font-weight:400;flex:1}.chatTurn{display:none;color:#ffe588}.partyChat.turn .chatTurn{display:block}
+.chatHead{display:flex;align-items:center;gap:10px;margin-bottom:6px;color:#c9d9ec;letter-spacing:.14em}.chatHead b{font-weight:400;flex:1}.chatTurn{display:none;color:#ffe588}.partyChat.turn:focus-within .chatTurn{display:block}.chatLog:empty::before{content:"No messages yet. Press / to chat.";color:#7f93ad}.partyChat.float:not(.open) .chatLog:empty::before{content:none}
 .chatClose{display:none;min-width:36px;min-height:32px;border:0;background:none;color:#c9d9ec;font-size:24px}
 .chatLog{list-style:none;margin:0;padding:0;height:150px;overflow-y:auto;overscroll-behavior:contain}.chatLog li{padding:2px 0;color:#e8f1ff;overflow-wrap:anywhere}
 .chatLog b{font-weight:400;color:#8fb8d8;display:inline-block;max-width:60%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:bottom}.chatLog b+span::before{content:": ";margin-left:-.45em;color:#8fb8d8}.chatLog .mine b{color:var(--cyan)}
@@ -509,13 +513,20 @@ body.keyboard .partySay{min-height:20px;max-height:20px;overflow:hidden;white-sp
 .partyChat.float.open{background:#0b1526}.partyChat.float.open .chatClose{display:block}
 .partyChat.float:not(.open){background:none;border-color:transparent;pointer-events:none;padding:0}.partyChat.float:not(.open) :is(.chatHead,.chatNote,form,.chatMute,.chatMuted){display:none}
 .partyChat.float:not(.open) .chatLog{height:auto;max-height:170px;overflow:hidden;display:flex;flex-direction:column;justify-content:flex-end}.partyChat.float:not(.open) li{display:none}.partyChat.float:not(.open) li.new{display:block;width:fit-content;max-width:100%;margin-top:4px;padding:4px 9px;background:#08101de8;border-left:3px solid var(--cyan)}
-.partyGame .chatButton{flex:none;min-height:45px;animation:none}.chatButton.unread{border-color:#ffe588;color:#ffe588}
-body:has(.devTools:not([hidden])) .partyChat.float:not(.open){display:none}
+.partyTop span{flex:1}.partyGame .chatButton{flex:none;animation:none}.partyDock .chatButton{display:none;min-height:45px}.chatButton.unread{border-color:#ffe588;color:#ffe588}
+
+/* On wide screens the chat is a column of its own beside the game. */
+@media(min-width:1101px){body:not(:has(.devTools:not([hidden]))) .partyGame{margin-left:max(0px,calc((100% - 1280px)/2));width:min(980px,calc(100% - 300px))}
+ .partyChat.float,.partyChat.float:not(.open){top:0;bottom:0;left:auto;right:0;width:300px;display:flex;flex-direction:column;padding:14px;background:#0b1526ee;border:0;border-left:2px solid #203658;pointer-events:auto}
+ .partyChat.float:not(.open) :is(.chatHead,form){display:flex}.partyChat.float:not(.open) :is(form,.chatHead){flex:none}.partyChat.float:not(.open) .chatMute{display:inline}.partyChat.float:not(.open) .chatNote:not(:empty){display:block}
+ .partyChat.float .chatLog,.partyChat.float:not(.open) .chatLog{display:block;flex:1;height:auto;max-height:none;overflow-y:auto}.partyChat.float:not(.open) li,.partyChat.float:not(.open) li.new{display:block;width:auto;margin:0;padding:2px 0;background:none;border:0}
+ .partyChat.float.open .chatClose,.partyTop .chatButton{display:none}.partyChat.float:not(.open) .chatLog:empty::before{content:"No messages yet. Press / to chat."}}
 @media(max-width:1100px){.partyChat.float.open{left:10px;right:10px;bottom:auto;top:8px;width:auto;max-width:460px}
- .partyChat.float:not(.open){left:10px;right:100px;bottom:auto;top:6px;width:auto;max-width:420px}.partyChat.float:not(.open) li.new:not(:last-of-type){display:none}}
+ .partyChat.float:not(.open){left:10px;right:100px;bottom:auto;top:6px;width:auto;max-width:420px}.partyChat.float:not(.open) li.new:not(:last-of-type){display:none}.partyChat.float:not(.open) li.new{margin:0;padding:1px 8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}}
+body:has(.devTools:not([hidden])) .partyChat.float:not(.open){display:none}
+@media(max-width:600px){.partyTop .chatButton{display:none}.partyDock .chatButton{display:inline-block}}
 body.keyboard .partyChat.float.open .chatLog{height:calc(var(--visible,400px)*.55 - 110px)}
-.partyTyped b{max-width:50%;overflow:hidden;text-overflow:ellipsis}
-@media(prefers-reduced-motion:reduce){.partyTyped::after,.partyGame::before,.flask,.partyGame .flask svg,.seat,.seat .heartMeter i{animation:none!important;transition:none!important}}
-body.calm .partyTyped::after,body.calm .partyGame::before,body.calm .partyGame .flask svg{animation:none}
+@media(prefers-reduced-motion:reduce){.seat .typing::after,.partyGame::before,.flask,.partyGame .flask svg,.seat,.seat .heartMeter i{animation:none!important;transition:none!important}}
+body.calm .seat .typing::after,body.calm .partyGame::before,body.calm .partyGame .flask svg{animation:none}
 /* Beside the open DEV panel, a solo party moves over so none of the table is hidden. */
 @media(min-width:1000px){body:has(.devTools:not([hidden])) :is(.partyGame,.party){width:min(760px,calc(100% - 480px));margin-right:460px}}

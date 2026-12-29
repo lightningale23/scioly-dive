@@ -229,10 +229,8 @@ export function mountParty({app, draw, read, save, tone, escapeText, tierNames, 
     const mine = player(room.you), playing = mine.hearts > 0, dockKind = playing ? 'answer' : 'watch';
     if (screen !== 'game') {
       screen = 'game';
-      app.innerHTML = `<section class="partyGame"><div class="partyTop"><span></span><button class="chip" data-party="leave">LEAVE</button></div>
-        <article class="promptCard"></article>
-        <div class="partyTable"><svg class="bench" aria-hidden="true"><path class="side"/><path class="top"/><path class="grain"/><path class="beam"/></svg><ul class="seats"></ul><div class="flask" hidden><i>${flaskArt}</i></div></div>
-        <p class="partySay" role="status"></p><p class="partyTyped" aria-hidden="true" hidden><b></b><span></span></p>
+      app.innerHTML = `<section class="partyGame"><div class="partyTop"><span></span>${chatButton}<button class="chip" data-party="leave">LEAVE</button></div>
+        <div class="partyTable"><div class="middle"><article class="promptCard"></article><p class="partySay" role="status"></p></div><svg class="bench" aria-hidden="true"><path class="side"/><path class="top"/><path class="grain"/><path class="beam"/></svg><ul class="seats"></ul><div class="flask" hidden><i>${flaskArt}</i></div></div>
         <div class="partyDock"></div></section>`;
       chat.place($('.partyGame'), true);
       scrollTo(0, 0);
@@ -275,7 +273,7 @@ export function mountParty({app, draw, read, save, tone, escapeText, tierNames, 
     const ids = room.players.map(entry => entry.id).join();
     if (list.ids !== ids) {
       list.ids = ids;
-      list.innerHTML = room.players.map(entry => `<li class="seat" data-seat="${entry.id}"><span class="face" aria-hidden="true">${buddies[entry.buddy][0]}</span><b title="${escapeText(entry.name)}">${escapeText(entry.name)}</b><span class="hearts"></span><span class="heartMeter" aria-hidden="true"><i></i></span></li>`).join('');
+      list.innerHTML = room.players.map(entry => `<li class="seat" data-seat="${entry.id}"><span class="face" aria-hidden="true">${buddies[entry.buddy][0]}</span><b title="${escapeText(entry.name)}">${escapeText(entry.name)}</b><span class="hearts"></span><span class="heartMeter" aria-hidden="true"><i></i></span><span class="said"></span><span class="typing" aria-hidden="true" hidden><i></i></span></li>`).join('');
     }
     layout();
     for (const entry of room.players) {
@@ -285,6 +283,10 @@ export function mountParty({app, draw, read, save, tone, escapeText, tierNames, 
       // One section per answer, in its rarity's color, with a thin gap after each.
       let from = 0;
       const stops = entry.bar.map(([points, size]) => { const start = from, end = from += size / 6, gap = end - Math.min(.9, size / 24); return `${tierColors[points]} ${start}% ${gap}%,#0e192b ${gap}% ${end}%`; });
+      // Under each card: that player's latest answer on this prompt, or the one that has just ended the last.
+      const said = entry.said ?? (room.last?.id === entry.id ? room.last : null);
+      put(element.querySelector('.said'), said ? escapeText(said.answer) : '');
+      element.style.setProperty('--ink', tierColors[said?.points] ?? 'inherit');
       element.style.setProperty('--full', entry.meter / 6 + '%');
       element.style.setProperty('--bar', stops.length ? `linear-gradient(90deg,${stops.join()})` : 'none');
     }
@@ -300,17 +302,17 @@ export function mountParty({app, draw, read, save, tone, escapeText, tierNames, 
         // A Krillion's fun fact waits for the pause: longer text during play would shrink the table.
         + (room.last?.fact ? `<small>${escapeText(room.last.answer)}: ${escapeText(room.last.fact)}</small>` : '');
     } else {
-      const {last} = room, turn = room.age < 0 ? 'Get ready. ' + (room.holder === room.you ? 'You go first!' : nameOf(room.holder) + ' goes first.')
-        : room.checking ? 'Checking that one. The timer is stopped.' : room.holder === room.you ? 'You have the flask!' : nameOf(room.holder) + ' has the flask';
-      line = `<span class="who">${turn}</span>` + (last ? `<small style="--ink:${tierColors[last.points]}">${nameOf(last.id)}: “${escapeText(last.answer)}” <em>+${last.points} ${tierNames[last.points]}</em>${last.heart ? ' · earned a heart!' : ''}</small>` : '');
+      const mine = room.holder === room.you, who = nameOf(room.holder);
+      line = room.age < 0 ? (mine ? 'You go first. Get ready!' : who + ' goes first. Get ready!') : room.checking ? 'Checking that one…' : mine ? 'Your turn!' : who + '’s turn';
+      if (room.last?.heart) line += `<small>${nameOf(room.last.id)} earned a heart!</small>`;
     }
     put($('.partySay'), line);
+    $('.partySay').classList.toggle('pop', Boolean(room.pop));
   }
-  // What the holder is typing covers the line that says whose turn it is. It arrives a few letters at a
-  // time, so this types them out in between.
+  // What the holder is typing shows under their card. It arrives a few letters at a time, so this types
+  // them out in between.
   function typed() {
-    const line = $('.partyTyped');
-    if (!line) return;
+    if (!$('.seats')) return;
     const on = room.draft && room.holder != null && room.holder !== room.you;
     if (!on || typing.turn !== room.turn) typing = {turn: room.turn, shown: '', at: 0};
     if (on && room.draft.at >= typing.at) { typing.at = room.draft.at; typing.text = room.draft.text; }
@@ -319,12 +321,11 @@ export function mountParty({app, draw, read, save, tone, escapeText, tierNames, 
     while (same < now.length && now[same] === goal[same]) same++;
     const left = now.length - same + goal.length - same, step = fxOn() ? Math.ceil(left / 6) : left;
     typing.shown = (now.length > same ? now.slice(0, Math.max(same, now.length - step)) : goal.slice(0, same + step)).join('');
-    line.hidden = !typing.shown;
-    $('.partyGame').classList.toggle('typing', !line.hidden);
-    if (line.hidden) return;
-    const [who, words] = line.children, name = brief(player(room.holder)?.name ?? '') + ': ';
-    if (who.textContent !== name) who.textContent = name;
-    if (words.textContent !== typing.shown) words.textContent = typing.shown;
+    for (const seat of app.querySelectorAll('.seat')) {
+      const line = seat.querySelector('.typing'), here = Number(seat.dataset.seat) === room.holder && typing.shown;
+      line.hidden = !here;
+      if (here && line.firstChild.textContent !== typing.shown) line.firstChild.textContent = typing.shown;
+    }
   }
   const middle = id => { const box = $(`[data-seat="${id}"]`)?.getBoundingClientRect(); return box && [box.left + box.width / 2, box.top]; };
   function popped() {
@@ -349,16 +350,22 @@ export function mountParty({app, draw, read, save, tone, escapeText, tierNames, 
   function layout() {
     const box = $('.partyTable'), w = box.clientWidth, h = box.clientHeight, first = box.querySelector('.seat');
     if (!first || !w || !h) return;
-    const sw = first.offsetWidth, sh = first.offsetHeight, mark = [w, h, sw, sh, room.players.map(entry => entry.id)].join();
+    // With room for it, the prompt sits in the middle of the table; otherwise it goes above.
+    const wide = w >= 620 && h >= 500, card = box.querySelector('.promptCard');
+    box.classList.toggle('wide', wide);
+    const sw = first.offsetWidth, sh = first.offsetHeight, top = wide ? 0 : card.offsetHeight + 6, mark = [w, h, sw, sh, card.offsetHeight, room.players.map(entry => entry.id)].join();
     if (table?.mark === mark && table.box === box) return;
-    // The far seats rise 1/(1+TILT) of the depth above the middle and the near ones 1/(1-TILT) below it.
-    const back = 1 / (1 + TILT), front = 1 / (1 - TILT), room4 = Math.max(60, h - sh * 1.12 - 4);
-    const widest = (w - sw * 1.04) / 2 / 1.03, ry = Math.min(room4 / (back + front), widest * .78), rx = Math.min(widest, ry / .5);
-    const spare = room4 - ry * (back + front);
-    table = {mark, box, cx: w / 2, cy: sh * .52 + spare / 2 + ry * back, rx, ry};
+    // The far seats rise 1/(1+TILT) of the depth above the middle and the near ones 1/(1-TILT) below it, and
+    // each has a line for its answer below.
+    const back = 1 / (1 + TILT), front = 1 / (1 - TILT), room4 = Math.max(60, h - top - sh * 1.12 - 28);
+    const widest = (w - sw * 1.04) / 2 / 1.03, ry = Math.min(room4 / (back + front), widest * (wide ? .62 : 1)), rx = Math.min(widest, ry / .5);
+    const spare = room4 - ry * (back + front), cy = top + sh * .52 + spare / 2 + ry * back, middle = box.querySelector('.middle');
+    table = {mark, box, cx: w / 2, cy, rx, ry, sh, half: wide ? card.offsetHeight / 2 + 8 : 16};
+    middle.style.setProperty('--cy', cy - (wide ? 6 : 0) + 'px'); middle.style.setProperty('--wide', Math.min(430, rx * 1.05) + 'px');
     for (const entry of room.players) {
       const [x, y, scale] = project(table, angleOf(entry.id)), seat = box.querySelector(`[data-seat="${entry.id}"]`);
       seat.style.left = x + 'px'; seat.style.top = y + 'px'; seat.style.zIndex = Math.round(y);
+      seat.dataset.side = x < w * .3 ? 'left' : x > w * .7 ? 'right' : '';
       seat.style.setProperty('--near', (.9 + (scale - back) / (front - back) * .22).toFixed(3));
     }
     const draw = (name, path) => box.querySelector('.' + name).setAttribute('d', path), thick = Math.max(8, ry * .13);
@@ -384,13 +391,17 @@ export function mountParty({app, draw, read, save, tone, escapeText, tierNames, 
     game.style.setProperty('--heat', holding ? heat.toFixed(3) : 0); game.style.setProperty('--shade', color);
     game.style.setProperty('--beat', Math.max(.22, 1.1 - heat * .9).toFixed(2) + 's');
     if (!holding) { table && (table.holder = null); return; }
-    const angle = angleOf(room.holder), {cx, cy, rx, ry} = table;
+    const angle = angleOf(room.holder), {cx, cy, rx, ry, sh, half} = table;
     if (table.holder !== room.holder || table.fresh) {
       const moved = table.holder != null && table.holder !== room.holder;
       table.holder = room.holder; table.fresh = false;
-      flask.style.left = cx + rx * .4 * Math.cos(angle) + 'px';
-      flask.style.top = cy + ry * (.36 + .3 * Math.sin(angle)) + 'px';
-      flask.style.setProperty('--tall', Math.min(130, ry * .74) + 'px');
+      // Between the middle and its holder's card, clear of the prompt.
+      const x = Math.cos(angle), y = Math.sin(angle), wide = $('.partyTable').classList.contains('wide'), full = Math.min(92, ry * .5);
+      const edge = project(table, angle)[1] - Math.sign(y) * sh * (y > 0 ? .58 : .5), low = cy + half + (wide ? 30 : 0);
+      const tall = y > .5 ? Math.max(34, Math.min(full, edge - 4 - low)) : full, out = y < 0 ? Math.min(cy - half - 4, edge + tall * .9) : edge - 4;
+      flask.style.left = cx + rx * .7 * x + 'px';
+      flask.style.top = (cy + tall / 2) * (1 - Math.abs(y)) + out * Math.abs(y) + 'px';
+      flask.style.setProperty('--tall', tall + 'px');
       const [x1, y1] = project(table, angle - .2, .86), [x2, y2] = project(table, angle + .2, .86);
       $('.beam').setAttribute('d', `M${cx} ${cy}L${x1} ${y1}L${x2} ${y2}Z`);
       if (moved && fxOn()) flask.firstChild.animate([{translate: '0 0'}, {translate: '0 -34px', offset: .45}, {translate: '0 0'}], {duration: 420, easing: 'ease-in-out'});
