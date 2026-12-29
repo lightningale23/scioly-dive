@@ -109,7 +109,7 @@ export const specialistPrompts2 = [
     // 5.c.v scientists
     'Lord Kelvin|William Thomson|Kelvin; Joseph Black; James Prescott Joule|Joule; Sadi Carnot|Carnot; Max Planck|Planck; Rudolf Clausius|Clausius; Ludwig Boltzmann|Boltzmann; James Clerk Maxwell|Maxwell; ' +
     // 5.c.vi, vii
-    'radiant exitance; blackbody|blackbody radiation; Stefan-Boltzmann law; emissivity; third law of thermodynamics|third law; entropy; enthalpy; Gibbs free energy; heat death; Maxwell’s demon|Maxwells demon; Boltzmann constant; Stefan-Boltzmann constant; heat lamp; thermometer; temperature gain; prediction estimate; insulation; reflective foil|aluminum foil; foam; exergy|available energy'],
+    'radiant exitance; blackbody|blackbody radiation; Stefan-Boltzmann law; emissivity; third law of thermodynamics|third law; entropy; enthalpy; Gibbs free energy|Gibbs energy; Helmholtz free energy|Helmholtz energy|Helmholtz function; heat death; Maxwell’s demon|Maxwells demon; Boltzmann constant; Stefan-Boltzmann constant; heat lamp; thermometer; temperature gain; prediction estimate; insulation; reflective foil|aluminum foil; foam; exergy|available energy'],
 
   ['Water Quality', 'Name a coral reef organism, water test, or marine ecology term from Water Quality.',
     // Coral reef organisms (Part II)
