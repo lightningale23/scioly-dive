@@ -9,6 +9,8 @@ export const FLASK_W = 72, FLASK_H = 64, IONS = 14;
 export const BREAKING = 1300;
 // How long the base takes to mend it after an answer.
 export const MENDING = 1000;
+// How long a new flask takes to land and fill with buffer after a pop.
+export const REFILLING = 1300;
 const PKA = 6.35;
 
 // Acid added so far, in drops: IONS of them use up the buffer, which happens at strain 1.
@@ -56,24 +58,33 @@ function bottle(box, flip, left, lift, [label, fill] = [HCL, ACID]) {
 
 // Draws the flask. `strain` is how far gone the buffer is, `time` a running clock in milliseconds, `moving`
 // is off for reduced motion, and `broken` (0 to 1) plays the break after a pop, `base` (0 to 1)
-// the mending after an answer.
-export function drawFlask(g, {strain, time, moving, flip, broken = null, base = null}) {
+// the mending after an answer, `refill` (0 to 1) a
+// new flask being filled.
+export function drawFlask(g, {strain, time, moving, flip, broken = null, base = null, refill = null}) {
   const box = (x, y, w, h, color) => { g.fillStyle = color; g.fillRect(Math.round(x), Math.round(y), w, h); };
   g.clearRect(0, 0, FLASK_W, FLASK_H);
-  if (broken != null && (broken > .38 || !moving)) return spill(box, moving ? (broken - .38) / .62 : 1);
+  if (broken != null && (broken > .38 || !moving)) {
+    // The mess clears away just before the next flask comes.
+    g.globalAlpha = moving ? Math.min(1, (1 - broken) / .15) : 1;
+    spill(box, moving ? (broken - .38) / .62 : 1);
+    g.globalAlpha = 1;
+    return;
+  }
+  // A new flask lands empty, then fills from the bottom.
+  const filled = refill == null ? 1 : Math.min(1, Math.max(0, (refill - .3) / .5));
   const pour = broken == null ? 0 : broken / .38;
   const added = pour ? IONS * (1.2 + pour) : drops(strain), landed = Math.floor(added), part = added - landed;
   const over = Math.max(0, added / IONS - 1), color = indicator(pour ? 2 : acidity(strain));
   // The liquid rises a little with the acid, and the foam on it with the CO₂.
-  const surface = Math.round(40 - Math.min(5, added / IONS * 3)), fizz = Math.min(1, added / IONS);
-  const foam = Math.round(pour ? surface - LIP + 4 : 1 + fizz * 9 + Math.min(1, over * 2.4) * (surface - LIP - 8));
+  const surface = Math.round(BASE - (BASE - 40 + Math.min(5, added / IONS * 3)) * filled), fizz = Math.min(1, added / IONS);
+  const foam = filled < 1 ? 0 : Math.round(pour ? surface - LIP + 4 : 1 + fizz * 9 + Math.min(1, over * 2.4) * (surface - LIP - 8));
   for (let y = LIP; y < BASE; y++) {
     const w = half(y);
     box(MID - w, y, w * 2, 1, y >= surface ? color : '#0b1a2ccc');
     if (y >= surface - foam && y < surface) for (let x = -w; x < w; x++) box(MID + x, y, 1, 1, noise(x * 3 + y * 17 + (moving ? Math.floor(time / 160) : 0)) > .28 ? FOAM : color);
   }
   // CO₂ bubbles, more of them as the acid goes in.
-  for (let i = 0, count = Math.round(fizz * 12 + Math.min(1, over) * 10); i < count; i++) {
+  for (let i = 0, count = filled < 1 ? 0 : Math.round(fizz * 12 + Math.min(1, over) * 10); i < count; i++) {
     const rise = moving ? (time / (900 + noise(i) * 700) + noise(i + 40)) % 1 : noise(i + 40), y = BASE - 3 - rise * (BASE - 4 - surface);
     const x = MID + (noise(i + 80) * 2 - 1) * (half(y) - 3), size = noise(i + 7) > .6 ? 3 : 2;
     box(x, y, size, size, FOAM);
@@ -85,11 +96,12 @@ export function drawFlask(g, {strain, time, moving, flip, broken = null, base = 
     return [MID + (column - (many - 1) / 2) * 7 + sway[0], 56 - row * 6 + sway[1]];
   };
   // HCO₃⁻ that is left; each drop takes the next one, from the top down.
-  for (let i = 0; i < IONS - landed; i++) ion(box, ...place(i), false);
+  for (let i = 0; i < Math.min(IONS - landed, Math.floor(filled * IONS)); i++) ion(box, ...place(i), false);
   // With the buffer gone, H⁺ stays loose.
   for (let i = 0; i < Math.min(IONS, landed - IONS); i++) ion(box, ...place(i), true);
   // The drop on its way: out of the bottle, down the neck, onto an ion.
-  if (pour) box(MID - 2, LIP - 3, 4, surface - LIP + 3, ACID);
+  if (refill != null) { if (filled > 0 && filled < 1) box(MID - 2, LIP - 3, 4, surface - LIP + 3, color); }
+  else if (pour) box(MID - 2, LIP - 3, 4, surface - LIP + 3, ACID);
   else if (base != null) {
     // Base: a blue stream, breaking into OH⁻ as it ends.
     if (base < .55) box(MID - 2, LIP - 3, 4, surface - LIP + 3 + base * 18, BASIC);
@@ -110,6 +122,12 @@ export function drawFlask(g, {strain, time, moving, flip, broken = null, base = 
   if (spilled) for (let i = 0; i < 26 * spilled; i++) {
     const side = i % 2 ? 1 : -1, down = noise(i + 3) * 24 * spilled + (moving ? Math.sin(time / 200 + i) : 0), y = LIP - 3 + down;
     box(MID + side * (i % 5 ? half(y) + 2 + noise(i) * 3 : noise(i) * 6) - 1, i % 5 ? y : LIP - 2 - noise(i) * 3, 3, 3, i % 4 ? FOAM : color);
+  }
+  if (refill != null) {
+    // The bottle of buffer comes down, pours and lifts away. Its label is the ion inside.
+    const lift = Math.round(Math.max(0, .3 - refill, refill - .82) * 110);
+    bottle(box, flip, 1 - filled * .8, lift, [[], color]);
+    return ion(box, flip ? FLASK_W - 58 : 57, 6 - lift, false);
   }
   if (base != null) return bottle(box, flip, 1 - base * .7, Math.round(Math.max(0, base - .8) * 60), [OH, BASIC]);
   bottle(box, flip, 1 - Math.min(.85, added / IONS * .5), 0);

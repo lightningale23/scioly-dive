@@ -5,7 +5,7 @@
 // pop becomes possible.
 import {buddies, METER, strainAt} from './party-buddies.js';
 import {bubbles, burst, floatText, flash, fxOn, rain, shake} from './fx.js';
-import {acidity, BREAKING, drawFlask, FLASK_H, FLASK_W, indicator, MENDING} from './party-flask.js';
+import {acidity, BREAKING, drawFlask, FLASK_H, FLASK_W, indicator, MENDING, REFILLING} from './party-flask.js';
 import {partyChat} from './party-chat.js';
 import {eventCategories} from './daily-balance.js';
 
@@ -56,7 +56,7 @@ export function mountParty({app, draw, read, save, tone, escapeText, tierNames, 
   if (!me.browser) { me.browser = crypto.randomUUID(); save('party', me); }
   // The seat is kept per tab, so a reload returns to the same room.
   const seat = solo ? null : (() => { try { return JSON.parse(sessionStorage.getItem('scioly-party-seat')); } catch { return null; } })();
-  let code = null, key = seat?.key ?? crypto.randomUUID(), room = null, seen = {}, timer = null, asking = false, busy = false, failures = 0, litAt = 0, brokeAt = -BREAKING, mended = null, strain = 0, ending = null, screen = '', sent = {}, typing = {};
+  let code = null, key = seat?.key ?? crypto.randomUUID(), room = null, seen = {}, timer = null, asking = false, busy = false, failures = 0, litAt = 0, brokeAt = -BREAKING, mended = null, strain = 0, stocked = false, stockedAt = -REFILLING, ending = null, screen = '', sent = {}, typing = {};
   const chat = partyChat({
     toAnswer: () => $('.answer')?.focus({preventScroll: true}),
     async send(text) {
@@ -443,7 +443,8 @@ export function mountParty({app, draw, read, save, tone, escapeText, tierNames, 
     if (!flask || flask.hidden || room?.phase !== 'play' && !ending) return;
     const now = performance.now(), since = (now - brokeAt) / BREAKING;
     drawFlask(flask.querySelector('canvas').getContext('2d'), {strain: strained(), time: now, moving: fxOn(),
-      flip: flask.dataset.flip === 'true', broken: room.holder == null && since < 1 ? since : null, base: mended && room.holder != null ? (now - mended.at) / MENDING : null});
+      flip: flask.dataset.flip === 'true', broken: room.holder == null && since < 1 ? since : null, base: mended && room.holder != null ? (now - mended.at) / MENDING : null,
+      refill: room.holder != null && now - stockedAt < REFILLING ? (now - stockedAt) / REFILLING : null});
   }
   function tick() {
     const flask = $('.flask');
@@ -459,10 +460,10 @@ export function mountParty({app, draw, read, save, tone, escapeText, tierNames, 
     flask.hidden = !holding && !breaking;
     game.classList.toggle('idle', !holding && !ending?.crowned);
     const [, stage] = stageAt(STAGES, strain), color = ending?.crowned ? '#ffe588' : indicator(breaking ? 2 : acidity(strain));
-    game.dataset.stage = breaking ? 'broken' : holding && mended ? 'mended' : !holding || age < 0 ? 'idle' : stage;
+    game.dataset.stage = breaking ? 'broken' : holding && (mended || performance.now() - stockedAt < REFILLING) ? 'mended' : !holding || age < 0 ? 'idle' : stage;
     game.style.setProperty('--heat', holding ? heat.toFixed(3) : ending?.crowned && room.winner === room.you ? .45 : 0); game.style.setProperty('--shade', color);
     game.style.setProperty('--beat', Math.max(.22, 1.1 - heat * .9).toFixed(2) + 's');
-    if (!holding) { if (!fxOn()) paint(); table && (table.holder = null); return; }
+    if (!holding) { if (!fxOn()) paint(); table && (table.holder = null); stocked = false; return; }
     const count = $('.count'), left = age < 0 ? String(Math.ceil(-age)) : '';
     if (count && count.textContent !== left) { count.textContent = left; if (left) tone(420); }
     // The answer's base goes in where it was given; then the flask moves on.
@@ -470,9 +471,18 @@ export function mountParty({app, draw, read, save, tone, escapeText, tierNames, 
     if (table.fresh || table.holder !== room.holder && !(mended && table.holder === mended.id && performance.now() - mended.at < LINGER)) {
       const moved = table.holder != null && table.holder !== room.holder;
       table.holder = room.holder; table.fresh = false;
-      const {x, y, tall, flip} = spot();
+      const {x, y, tall, flip} = spot(), arriving = !stocked && age < 1.5 && fxOn();
+      stocked = true;
+      // A new flask drops in where it is needed instead of sliding from where the last one broke.
+      flask.style.transition = arriving ? 'none' : '';
       flask.dataset.flip = flip;
       flask.style.left = x + 'px'; flask.style.top = y + 'px'; flask.style.setProperty('--tall', tall + 'px');
+      if (arriving) {
+        stockedAt = performance.now();
+        tone(330);
+        paint();
+        flask.firstChild.animate([{translate: '0 -120px', opacity: 0, easing: 'ease-in'}, {translate: '0 0', opacity: 1, offset: .6, easing: 'ease-out'}, {translate: '0 -10px', offset: .8, easing: 'ease-in'}, {translate: '0 0'}], {duration: REFILLING * .34});
+      }
       if (moved && fxOn()) flask.firstChild.animate([{translate: '0 0'}, {translate: '0 -34px', offset: .45}, {translate: '0 0'}], {duration: 420, easing: 'ease-in-out'});
     }
     if (!fxOn()) paint();
