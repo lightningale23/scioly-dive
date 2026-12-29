@@ -16,6 +16,7 @@ export function partyChat({send, toAnswer}) {
   let messages = [], muted = new Set(), you = null, seen = 0, inGame = false, isOpen = false;
   // Messages on their way to the server, shown at once. Each goes when its saved copy comes back.
   let waiting = [], sends = 0, times = [], name = '', line = Promise.resolve();
+  let picked = 0; // the tapped message, which shows its MUTE button where there is no mouse to hover with
 
   function draw() {
     const low = log.scrollHeight - log.scrollTop - log.clientHeight < 40;
@@ -26,6 +27,7 @@ export function partyChat({send, toAnswer}) {
       line.dataset.id = message.id;
       line.classList.toggle('mine', message.from === you);
       line.classList.toggle('sending', message.id < 0);
+      line.classList.toggle('picked', message.id === picked);
       line.classList.toggle('new', performance.now() - message.at < SHOWN_FOR);
       if (message.from !== you) {
         const mute = document.createElement('button');
@@ -54,10 +56,15 @@ export function partyChat({send, toAnswer}) {
 
   element.addEventListener('click', event => {
     const button = event.target.closest('button');
-    if (!button) return;
+    if (!button) {
+      const id = Number(event.target.closest('li')?.dataset.id) || 0;
+      picked = id === picked ? 0 : id;
+      for (const line of log.children) line.classList.toggle('picked', Boolean(picked) && Number(line.dataset.id) === picked);
+      return;
+    }
     if (button.matches('.chatClose')) close();
     const who = button.dataset.mute;
-    if (who) { who === 'none' ? muted.clear() : muted.add(Number(who)); draw(); }
+    if (who) { who === 'none' ? muted.clear() : muted.add(Number(who)); picked = 0; draw(); }
   });
   element.addEventListener('keydown', event => { if (event.key === 'Escape' && inGame) { event.stopPropagation(); close(); } });
   $('form').onsubmit = event => {
