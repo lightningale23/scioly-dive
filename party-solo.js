@@ -3,16 +3,16 @@
 // `post` answers the page's requests the way api/party.js does; `control` is what the DEV tab's buttons do.
 import {matchAnswer} from './matching.js';
 import {accept, advance, alive, bankFor, canAnswer, cleanSettings, isUsed, join, newRoom, remove, start, toLobby, view} from './party-room.js';
-import {buddyNames} from './party-buddies.js';
+import {buddyNames, CRITICAL} from './party-buddies.js';
 
 // How often each kind of bot fails to answer and lets the flask run.
 export const BOT_MISSES = {sharp: 0, normal: .15, shaky: .5, silent: 1};
 
 export function soloParty({day, bots = 4, skill = 'normal', now = Date.now, random = Math.random, run = true}) {
   const room = newRoom('TEST', false, {size: 10}, now());
-  let me = null, plan = null, frozen = null, version = 1, last = now(), loop = null;
+  let me = null, plan = null, draft = null, frozen = null, version = 1, last = now(), loop = null;
   const awake = at => { for (const player of room.players) player.seen = at; };
-  const shown = () => ({...view(room, me, now()), v: version, solo: true});
+  const shown = () => ({...view(room, me, now(), draft), v: version, solo: true});
   const mine = () => room.players.find(player => player.id === me);
 
   // One step of time: the flask's timer, then whichever bot is holding it.
@@ -20,15 +20,23 @@ export function soloParty({day, bots = 4, skill = 'normal', now = Date.now, rand
     const at = now(), passed = at - last;
     last = at;
     awake(at);
-    if (frozen && room.phase === 'play' && !room.pop && at > room.litAt) { room.litAt += passed; room.popAt += passed; if (plan) plan.at += passed; }
+    if (frozen && room.phase === 'play' && !room.pop && at > room.litAt) { room.litAt += passed; room.popAt += passed; if (plan) { plan.from += passed; plan.at += passed; } }
     if (advance(room, at, day, random)) version++;
     if (room.phase !== 'play' || room.pop || room.holder === me) { plan = null; return; }
-    if (plan?.turn !== room.turn) plan = {turn: room.turn, at: Math.max(at, room.litAt) + 1200 + random() * 3300, miss: random() < BOT_MISSES[skill]};
+    if (plan?.turn !== room.turn) {
+      // Bots name listed answers, never the Krillion.
+      const open = bankFor(room).filter(entry => entry.points < 100 && !isUsed(room, entry.canonical));
+      const from = Math.max(at, room.litAt) + 800, miss = !open.length || random() < BOT_MISSES[skill];
+      plan = {turn: room.turn, from, at: from + 700 + random() * 3000, miss, pick: open[Math.floor(random() * open.length)]};
+    }
+    // They type it letter by letter; one that is going to miss gets stuck halfway.
+    if (plan.pick && at >= plan.from) {
+      const word = plan.pick.canonical, share = Math.min(plan.miss ? .5 : 1, (at - plan.from) / (plan.at - plan.from - 250));
+      const text = word.slice(0, Math.ceil(word.length * share));
+      if (draft?.turn !== room.turn || draft.text !== text) draft = {turn: room.turn, text, at};
+    }
     if (plan.miss || at < plan.at) return;
-    // Bots name listed answers, never the Krillion.
-    const open = bankFor(room).filter(entry => entry.points < 100 && !isUsed(room, entry.canonical));
-    if (!open.length) return;
-    accept(room, open[Math.floor(random() * open.length)], at);
+    accept(room, plan.pick, at);
     version++;
   }
   function answer({answer, turn}) {
@@ -68,12 +76,12 @@ export function soloParty({day, bots = 4, skill = 'normal', now = Date.now, rand
     return reply ? {...reply, room: shown()} : shown();
   }
 
-  // Makes the flask look `seconds` old, with at least six more to watch it.
+  // Makes this turn look `seconds` old, with at least six more to watch it.
   const age = seconds => { const at = now(); room.litAt = at - seconds * 1000; room.popAt = Math.max(room.popAt, at + 6000); };
   const controls = {
-    unstable: () => age(10), critical: () => age(20),
+    unstable: () => age(room.settings.turn), critical: () => age(room.settings.turn * CRITICAL),
     pop() { frozen = false; room.litAt = Math.min(room.litAt, now()); room.popAt = now(); },
-    mine() { if (mine()?.hearts > 0) { room.holder = me; room.turn++; room.checks = 0; room.popAt = Math.max(room.popAt, now() + 8000); } },
+    mine() { if (mine()?.hearts > 0) { room.holder = me; room.turn++; room.checks = 0; room.litAt = Math.max(room.litAt, now()); room.popAt = Math.max(room.popAt, room.litAt + 8000); } },
     heart() { if (mine()?.hearts > 0) mine().hearts++; },
     // Leaves one bot on its last heart, holding a flask that pops now.
     win() { for (const player of alive(room)) if (player.id !== me) player.hearts = 0; const [bot] = room.players.filter(player => player.id !== me); if (mine()?.hearts > 0 && bot) { bot.hearts = 1; room.holder = bot.id; room.turn++; controls.pop(); } },

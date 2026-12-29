@@ -30,11 +30,13 @@ test('the timer keeps running as the flask is passed, with a fair minimum turn',
   assert(!party.canAnswer(room, first, room.turn, party.FIRST - 1));
   assert(party.canAnswer(room, first, room.turn, party.FIRST));
   party.accept(room, free(room), party.FIRST + 1000);
+  assert.equal(party.view(room, 1, party.FIRST + 1500).age, 500); // the page's flask starts over
   assert.equal(room.popAt, popAt); // plenty left: unchanged
   assert.notEqual(room.holder, first);
   party.accept(room, free(room), popAt - 1000);
   assert.equal(room.popAt, popAt - 1000 + 8000 + party.LAG); // nearly out: topped up to the shortest turn
-  for (let i = 0; i < 9; i++) { const now = room.popAt - 100; party.accept(room, free(room), now); if (i === 8) assert.equal(room.popAt, now + party.TURN_FLOOR * 1000 + party.LAG); }
+  const slow = game(undefined, {turn: 12});
+  assert(slow.popAt >= party.FIRST + 12000);
 });
 
 test('a pop costs a heart, then a new prompt starts with the next player', () => {
@@ -145,6 +147,11 @@ test('a room over the API: create, join, start, answer', async () => {
     const now = both.find(reply => reply.status === 'valid').room;
     assert.equal(now.last.answer, pick);
     assert.notEqual(now.holder, started.holder);
+    // What the holder types shows for the others, but only the holder's own words on the current turn.
+    await call(holder, {action: 'state', code, draft: 'not my turn', turn: now.turn});
+    assert.equal((await call(holder, {action: 'state', code})).draft, null);
+    await call(3 - holder, {action: 'state', code, draft: 'mito\u202e', turn: now.turn});
+    assert.equal((await call(holder, {action: 'state', code})).draft.text, 'mito');
     assert.equal((await call(3 - holder, {action: 'answer', code, answer: pick, turn: now.turn})).status, 'used');
     assert.equal((await call(3 - holder, {action: 'answer', code, answer: 'zzqx nonsense', turn: now.turn})).status.match(/invalid|unverified/)?.length, 1);
   } finally { Date.now = realNow; }

@@ -10,7 +10,6 @@ import {featuredDailies, pausedEvents} from './features.js';
 import {eventCategories} from './daily-balance.js';
 import {buddyNames, FUSE_MIN, FUSE_MAX} from './party-buddies.js';
 
-export const TURN_FLOOR = 4;        // each top-up of a nearly spent timer is a second shorter, down to this many
 export const LAG = 1200;            // extra time on each turn's minimum, since players hear of it by polling
 export const METER = 600;           // points that earn a heart
 export const BREAK = 5000;          // pause after a pop, before the next prompt
@@ -27,6 +26,8 @@ const choices = {hearts: [1, 2, 3, 5], turn: [6, 8, 12], size: [2, 3, 4, 6, 8, 1
 export function cleanSettings(settings, base = defaults) {
   return Object.fromEntries(Object.keys(defaults).map(key => [key, choices[key].includes(settings?.[key]) ? settings[key] : base[key]]));
 }
+// What the holder has typed so far, as the others may see it.
+export const cleanDraft = text => String(text ?? '').normalize('NFKC').replace(/[\p{C}\p{Zl}\p{Zp}]/gu, '').slice(0, 80);
 export const cleanName = name => String(name ?? '').normalize('NFKC').replace(/[\p{C}\p{Zl}\p{Zp}]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 14);
 
 // Prompts come only from Dailies already played, and never from today's or one pinned for the next two
@@ -108,7 +109,8 @@ export function toLobby(room, now) {
   for (const player of room.players) player.hearts = 0;
   if (room.open && room.players.length >= 2) room.startAt = now + PUBLIC_WAIT;
 }
-// A fresh flask and a fresh prompt. Play begins at `at`; the timer runs from then.
+// A fresh flask and a fresh prompt. Play begins at `at`; the timer runs from then. litAt is when the current
+// turn began: the page's gauge restarts from it on every pass, while popAt carries over.
 function light(room, holder, at, day, random) {
   let pool = promptPool(day, room.settings.topic);
   if (!pool.length) pool = promptPool(day);
@@ -116,7 +118,7 @@ function light(room, holder, at, day, random) {
   if (!fresh.length) { room.asked = []; fresh = pool; }
   [room.event, room.prompt] = fresh[Math.floor(random() * fresh.length)];
   room.asked = [...room.asked, room.prompt].slice(-60);
-  Object.assign(room, {round: room.round + 1, used: [], tops: 0, last: null, hold: null, litAt: at, popAt: at + FUSE_MIN + random() * (FUSE_MAX - FUSE_MIN)});
+  Object.assign(room, {round: room.round + 1, used: [], last: null, hold: null, litAt: at, popAt: at + Math.max(FUSE_MIN + random() * (FUSE_MAX - FUSE_MIN), room.settings.turn * 1000 + LAG)});
   room.holder = holder; room.turn++; room.checks = 0;
 }
 // The next player still in, clockwise.
@@ -126,11 +128,9 @@ function after(room, id) {
   return null;
 }
 function give(room, id, now) {
-  room.holder = id; room.turn++; room.checks = 0; room.hold = null;
-  // A nearly spent timer is topped up to the shortest turn. Without the shrinking, quick players could keep
-  // one flask alive until the prompt's answers ran out.
-  const least = now + Math.max(TURN_FLOOR, room.settings.turn - room.tops) * 1000 + LAG;
-  if (least > room.popAt) { room.popAt = least; room.tops++; }
+  room.holder = id; room.turn++; room.checks = 0; room.hold = null; room.litAt = now;
+  // Krillion's rule: the next player inherits the time left, or the shortest turn if less than that is left.
+  room.popAt = Math.max(room.popAt, now + room.settings.turn * 1000 + LAG);
 }
 function finish(room) {
   room.phase = 'over'; room.winner = alive(room)[0]?.id ?? null; room.hold = null;
@@ -187,7 +187,7 @@ export const canAnswer = (room, id, turn, now) => room.phase === 'play' && !room
 export function pause(room, now) { room.hold = {at: now, until: now + HOLD}; room.checks++; room.activeAt = now; }
 export function release(room, now) {
   if (!room.hold) return;
-  // The flask's age skips the pause too, so the gauge on the page stays true.
+  // The turn's age skips the pause too, so the gauge on the page stays true.
   const paused = Math.min(now, room.hold.until) - room.hold.at;
   room.popAt += paused; room.litAt += paused;
   room.hold = null;
@@ -204,9 +204,10 @@ export function accept(room, {canonical, points, judged, fact}, now) {
   room.activeAt = now;
   give(room, after(room, player.id), now);
 }
-// What one player's browser may know. The timer itself stays secret: only how long the flask has been
-// going is sent.
-export function view(room, id, now) {
+// What one player's browser may know. The timer itself stays secret: only how long this turn has lasted is
+// sent. `draft` ({turn, text, at}) is what the holder is typing; it is kept apart from the room, so letters
+// never compete with answers to save it.
+export function view(room, id, now, draft) {
   const playing = room.phase === 'play';
   return {
     v: room.version, code: room.code, open: room.open, settings: room.settings, phase: room.phase, you: id, host: room.host, now, round: room.round,
@@ -215,6 +216,7 @@ export function view(room, id, now) {
     ...(room.phase !== 'lobby' && {
       event: room.event, prompt: room.prompt, holder: room.pop || !playing ? null : room.holder, turn: room.turn, last: room.last,
       age: (room.hold ? room.hold.at : now) - room.litAt, checking: Boolean(room.hold), winner: room.winner ?? null, answered: room.used.length,
+      draft: playing && !room.pop && draft?.turn === room.turn ? {text: draft.text, at: draft.at} : null,
       pop: room.pop && {id: room.pop.id, out: room.pop.out, away: room.pop.away, examples: room.pop.examples, answered: room.pop.answered, round: room.round},
     }),
   };

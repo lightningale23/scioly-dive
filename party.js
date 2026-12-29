@@ -1,8 +1,8 @@
 // The Buffer Party page (/buffer-party): the landing page, a room's lobby, the game and its result.
 // The rules live on the server (party-room.js, api/party.js); this file draws the room it sends about once
 // a second and posts what the player does. The flask's timer is never sent, so nothing here knows when it
-// will pop: the flask's color and pH only show how long it has been going.
-import {buddies, FUSE_MIN, FUSE_MAX} from './party-buddies.js';
+// will pop: the flask's color and size only show how long this turn has lasted.
+import {buddies, CRITICAL, GAUGE_FULL} from './party-buddies.js';
 import {bubbles, burst, floatText, flash, fxOn, rain, shake} from './fx.js';
 import {eventCategories} from './daily-balance.js';
 
@@ -12,9 +12,10 @@ const flaskArt = '<svg viewBox="0 0 11 13" aria-hidden="true">' + FLASK.flatMap(
   `<rect x="${x}" y="${y}" width="1.02" height="1.02" fill="${{g: '#d8ecf7', w: 'currentColor', o: '#ffffff'}[cell]}"/>`)).join('')
   // Cracks in the glass, shown once the flask is critical.
   + '<g class="cracks" fill="#08101d">' + [[2, 8], [3, 9], [3, 10], [8, 7], [7, 8], [7, 9], [8, 10], [5, 11]].map(([x, y]) => `<rect x="${x}" y="${y}" width=".55" height="1.02"/>`).join('') + '</g></svg>';
-// Universal indicator, from a fresh buffer to an exhausted one, by seconds since the flask was lit.
-const INDICATOR = [[0, '#8f7bff'], [5, '#4aa8ff'], [FUSE_MIN / 1000, '#ffd23d'], [15, '#ff9a3d'], [20, '#ff4d5e']];
-const STAGES = [[0, 'STABLE', 'can’t pop yet'], [FUSE_MIN / 1000, 'UNSTABLE', 'could pop any second'], [20, 'CRITICAL', 'about to blow']];
+// Universal indicator, from a fresh buffer to an exhausted one, by how long this turn has lasted
+// in shortest turns (the room's setting). It starts over on every pass; no turn can end in a pop before 1.
+const INDICATOR = [[0, '#8f7bff'], [.55, '#4aa8ff'], [1, '#ffd23d'], [1.4, '#ff9a3d'], [CRITICAL, '#ff4d5e']];
+const STAGES = [[0, 'STABLE', 'can’t pop yet'], [1, 'UNSTABLE', 'could pop any second'], [CRITICAL, 'CRITICAL', 'about to blow']];
 const stageAt = (list, age) => list.filter(([from]) => age >= from).pop() ?? list[0];
 
 // The table is a flat circle seen from an angle: a point at `angle` (0 right, 90° nearest you) and `reach`
@@ -37,7 +38,9 @@ const settingChoices = {
 };
 const rules = ['Everyone gets the same prompt. When you hold the flask, type an answer and press Enter (Go on a phone) to pass it on.',
   'No repeats: an answer someone already gave this round won’t count.',
-  'The flask pops after a hidden 10 to 30 seconds, and the timer keeps running as it is passed. The ring around the table fills as it ages: past the notch, it can go at any moment. If it is nearly out, the next player still gets a fair turn, a little shorter each time.',
+  'The flask settles each time it is passed, but how long it lasts changes from turn to turn. A hidden timer of 10 to 30 seconds carries over, and if it is nearly out, the next player still gets the shortest turn.',
+  'The ring around the table fills during your turn. Before the notch you are safe. Past it, the flask can pop at any moment.',
+  'Everyone sees what the player with the flask is typing.',
   'Holding it when it pops costs a heart. Wrong answers only cost time.',
   'Rarer answers score more, and every 600 points earns a heart.',
   'The last player with a heart wins.'];
@@ -49,7 +52,7 @@ export function mountParty({app, draw, read, save, tone, escapeText, tierNames, 
   if (!buddies[me.buddy]) me.buddy = 0;
   // The seat is kept per tab, so a reload returns to the same room.
   const seat = solo ? null : (() => { try { return JSON.parse(sessionStorage.getItem('scioly-party-seat')); } catch { return null; } })();
-  let code = null, key = seat?.key ?? crypto.randomUUID(), room = null, seen = {}, timer = null, asking = false, busy = false, failures = 0, litAt = 0, screen = '';
+  let code = null, key = seat?.key ?? crypto.randomUUID(), room = null, seen = {}, timer = null, asking = false, busy = false, failures = 0, litAt = 0, screen = '', sent = {}, typing = {};
   const keep = () => { if (solo) return; try { code ? sessionStorage.setItem('scioly-party-seat', JSON.stringify({code, key})) : sessionStorage.removeItem('scioly-party-seat'); } catch {} };
   const linked = () => solo ? undefined : /^#([a-z]{4})$/i.exec(location.hash)?.[1].toUpperCase();
   const $ = selector => app.querySelector(selector);
@@ -67,7 +70,7 @@ export function mountParty({app, draw, read, save, tone, escapeText, tierNames, 
   function wait() {
     clearTimeout(timer);
     if (!code) return;
-    const pace = solo ? 200 : document.hidden ? 6000 : failures ? Math.min(8000, 1000 * 2 ** failures) : room?.phase === 'play' ? 900 : 2200;
+    const pace = solo ? 200 : document.hidden ? 6000 : failures ? Math.min(8000, 1000 * 2 ** failures) : room?.phase === 'play' ? 800 : 2200;
     timer = setTimeout(poll, pace);
   }
   async function poll() {
@@ -75,10 +78,14 @@ export function mountParty({app, draw, read, save, tone, escapeText, tierNames, 
     asking = true;
     const asked = code;
     try {
-      const next = await post({action: 'state'});
+      // While holding the flask, what is typed so far goes along for the others to see.
+      const input = $('.answer'), text = room?.holder === room?.you && room?.age >= 0 ? input?.value : undefined;
+      const fresh = text !== undefined && (sent.turn !== room.turn ? text !== '' : sent.text !== text);
+      if (fresh) sent = {turn: room.turn, text};
+      const next = await post({action: 'state', ...(fresh && {draft: text, turn: room.turn})});
       failures = 0;
       if (asked === code) take(next);
-    } catch { failures++; if (failures === 3) say('Lost the signal. Trying again…'); }
+    } catch { sent = {}; failures++; if (failures === 3) say('Lost the signal. Trying again…'); }
     asking = false;
     wait();
   }
@@ -207,7 +214,7 @@ export function mountParty({app, draw, read, save, tone, escapeText, tierNames, 
         <article class="promptCard"></article>
         <p class="flaskState"><b></b> <span></span></p>
         <div class="partyTable"><svg class="bench" aria-hidden="true"><path class="side"/><path class="top"/><path class="grain"/><path class="beam"/><path class="track"/><path class="notch"/><path class="gauge" pathLength="100"/></svg><ul class="seats"></ul><div class="flask" hidden><i>${flaskArt}</i></div></div>
-        <p class="partySay" role="status"></p>
+        <p class="partySay" role="status"></p><p class="partyTyped" aria-hidden="true" hidden><b></b><span></span></p>
         <div class="partyDock"></div></section>`;
       scrollTo(0, 0);
       draw();
@@ -273,6 +280,25 @@ export function mountParty({app, draw, read, save, tone, escapeText, tierNames, 
     }
     put($('.partySay'), line);
   }
+  // What the holder is typing covers the line that says whose turn it is. It arrives a few letters at a
+  // time, so this types them out in between.
+  function typed() {
+    const line = $('.partyTyped');
+    if (!line) return;
+    const on = room.draft && room.holder != null && room.holder !== room.you;
+    if (!on || typing.turn !== room.turn) typing = {turn: room.turn, shown: '', at: 0};
+    if (on && room.draft.at >= typing.at) { typing.at = room.draft.at; typing.text = room.draft.text; }
+    const goal = [...(on ? typing.text : '')], now = [...typing.shown];
+    let same = 0;
+    while (same < now.length && now[same] === goal[same]) same++;
+    const left = now.length - same + goal.length - same, step = fxOn() ? Math.ceil(left / 6) : left;
+    typing.shown = (now.length > same ? now.slice(0, Math.max(same, now.length - step)) : goal.slice(0, same + step)).join('');
+    line.hidden = !typing.shown;
+    if (line.hidden) return;
+    const [who, words] = line.children, name = player(room.holder)?.name + ': ';
+    if (who.textContent !== name) who.textContent = name;
+    if (words.textContent !== typing.shown) words.textContent = typing.shown;
+  }
   const middle = id => { const box = $(`[data-seat="${id}"]`)?.getBoundingClientRect(); return box && [box.left + box.width / 2, box.top]; };
   function popped() {
     const at = middle(room.pop.id);
@@ -311,13 +337,13 @@ export function mountParty({app, draw, read, save, tone, escapeText, tierNames, 
     draw('side', ring(table, .84, 0, Math.PI * 2, thick) + 'Z'); draw('top', ring(table, .84) + 'Z');
     draw('grain', ring(table, .5) + 'Z' + ring(table, .25) + 'Z');
     draw('track', ring(table, .73) + 'Z'); draw('gauge', ring(table, .73, start));
-    const notch = start + Math.PI * 2 * FUSE_MIN / FUSE_MAX, [x1, y1] = project(table, notch, .65), [x2, y2] = project(table, notch, .81);
+    const notch = start + Math.PI * 2 / GAUGE_FULL, [x1, y1] = project(table, notch, .65), [x2, y2] = project(table, notch, .81);
     draw('notch', `M${x1} ${y1}L${x2} ${y2}`);
     table.fresh = true;
   }
-  // Slides the flask along the table to its holder and shows how far gone it is: the flask swells, the ring
+  // Slides the flask along the table to its holder and shows how long the turn has lasted: the flask swells, the ring
   // around the table fills, the screen's edge glows and the ticking speeds up. All of it follows the flask's
-  // age, never its hidden timer. The ring's notch marks the soonest it can pop.
+  // age this turn, never its hidden timer. The ring's notch marks the soonest it can pop.
   let nextTick = 0;
   function tick() {
     const flask = $('.flask');
@@ -325,10 +351,10 @@ export function mountParty({app, draw, read, save, tone, escapeText, tierNames, 
     layout();
     const game = $('.partyGame'), holding = room.holder != null && table;
     if (room.checking) litAt = performance.now() - room.age;
-    const age = (performance.now() - litAt) / 1000, heat = Math.min(1, Math.max(0, age) / (FUSE_MAX / 1000));
+    const age = (performance.now() - litAt) / 1000, turns = age / room.settings.turn, heat = Math.min(1, Math.max(0, turns) / GAUGE_FULL);
     flask.hidden = !holding;
     game.classList.toggle('idle', !holding);
-    const [, stage, meaning] = stageAt(STAGES, age), color = stageAt(INDICATOR, age)[1];
+    const [, stage, meaning] = stageAt(STAGES, turns), color = stageAt(INDICATOR, turns)[1];
     game.dataset.stage = !holding || age < 0 ? 'idle' : stage.toLowerCase();
     game.style.setProperty('--heat', holding ? heat.toFixed(3) : 0); game.style.setProperty('--shade', color);
     game.style.setProperty('--beat', Math.max(.22, 1.1 - heat * .9).toFixed(2) + 's');
@@ -353,13 +379,14 @@ export function mountParty({app, draw, read, save, tone, escapeText, tierNames, 
     if (now >= nextTick) {
       nextTick = now + Math.max(280, 1000 - heat * 800);
       tone(stage === 'CRITICAL' ? 300 : stage === 'UNSTABLE' ? 230 : 180);
-      if (age > FUSE_MIN / 1000) { const box = flask.getBoundingClientRect(); bubbles(box.left + box.width / 2, box.top + 6, 2, 8); }
+      if (turns > 1) { const box = flask.getBoundingClientRect(); bubbles(box.left + box.width / 2, box.top + 6, 2, 8); }
     }
   }
   const beat = setInterval(() => {
     if (screen !== 'game' || !room) return;
     // The first turn begins between polls.
     if (room.age < 0 && performance.now() >= litAt) { room.age = 0; show(); } else tick();
+    typed();
   }, 100);
 
   function feedback(html, miss) {

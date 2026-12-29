@@ -41,8 +41,11 @@ const redisUrl = process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_U
 const redisToken = process.env.UPSTASH_REDIS_REST_TOKEN || process.env.KV_REST_API_TOKEN;
 export const durable = Boolean(redisUrl && redisToken);
 const memory = new Map(), expiry = new Map();
+const PREFIX = 'scioly:v1:';
 export async function data(command, key, ...args) {
-  key = 'scioly:v1:' + key;
+  key = PREFIX + key;
+  // MGET is the one command here that takes more keys.
+  if (command === 'MGET') args = args.map(name => PREFIX + name);
   if (durable) {
     const response = await fetch(redisUrl, {
       method: 'POST', headers: { Authorization: 'Bearer ' + redisToken, 'Content-Type': 'application/json' },
@@ -54,6 +57,7 @@ export async function data(command, key, ...args) {
   }
   if (expiry.get(key) <= Date.now()) { memory.delete(key); expiry.delete(key); }
   if (command === 'GET') return memory.get(key) ?? null;
+  if (command === 'MGET') return Promise.all([key, ...args].map(name => data('GET', name.slice(PREFIX.length))));
   if (command === 'SET') {
     if (args.includes('NX') && memory.has(key)) return null;
     if (memory.size < 10000 || memory.has(key)) memory.set(key, args[0]);

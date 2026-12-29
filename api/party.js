@@ -11,46 +11,47 @@ import {isClosedList} from '../catalog-data/closed-lists.js';
 import {partyOpen} from '../features.js';
 import {data, hash, swap, today} from '../dive-storage.js';
 import {judgeAnswer, judgeConfigured, judgmentKey, ruling} from '../judge.js';
-import {accept, advance, bankFor, canAnswer, cleanSettings, isUsed, join, leave, newRoom, pause, release, remove, start, toLobby, view, HOLD} from '../party-room.js';
+import {accept, advance, bankFor, canAnswer, cleanDraft, cleanSettings, isUsed, join, leave, newRoom, pause, release, remove, start, toLobby, view, HOLD} from '../party-room.js';
 
-const READ_FOR = 700, IDLE = 1800, LIST_FOR = 300000, SEEN_EVERY = 15000, AI_PER_TURN = 2;
+const READ_FOR = 500, IDLE = 1800, LIST_FOR = 300000, SEEN_EVERY = 15000, AI_PER_TURN = 2;
 const dailyRooms = Number(process.env.PARTY_DAILY_ROOMS || 40), judgeLimit = Number(process.env.PARTY_JUDGE_LIMIT || 120);
 const LETTERS = 'BCDFGHJKLMNPQRSTVWXZ'; // no vowels, so a code never spells a word
 const newCode = () => Array.from({length: 4}, () => LETTERS[randomInt(LETTERS.length)]).join('');
-const roomKey = code => 'party:' + code;
+const roomKey = code => 'party:' + code, draftKey = code => 'party-draft:' + code;
 
-const recent = new Map(); // code -> {room, at}
-function remember(code, room) {
+const recent = new Map(); // code -> {room, draft, at}
+function remember(code, room, draft) {
   if (recent.size > 200) recent.clear();
-  recent.set(code, {room, at: Date.now()});
+  recent.set(code, {room, draft, at: Date.now()});
 }
+// The room and what its holder is typing, in one storage command.
 async function load(code) {
-  const text = await data('GET', roomKey(code));
-  return text ? JSON.parse(text) : null;
+  const [room, draft] = (await data('MGET', roomKey(code), draftKey(code))).map(text => text ? JSON.parse(text) : null);
+  return {room, draft};
 }
 const glance = async code => {
   const kept = recent.get(code);
-  if (kept && Date.now() - kept.at < READ_FOR) return kept.room;
-  const room = await load(code);
-  remember(code, room);
-  return room;
+  if (kept && Date.now() - kept.at < READ_FOR) return kept;
+  const read = await load(code);
+  remember(code, read.room, read.draft);
+  return read;
 };
 // Loads a room, brings it up to date, lets `act` change it and saves it. `act` returns the reply, and may
 // return {skip: true} to say it changed nothing. Returns null when the room is gone.
 async function change(code, act) {
   for (let attempt = 0; attempt < 8; attempt++) {
-    const room = await load(code);
+    const {room, draft} = await load(code);
     if (!room) { remember(code, null); return null; }
     const now = Date.now(), before = room.version;
     const moved = advance(room, now, today());
     const result = act(room, now) ?? {};
-    if (!moved && result.skip) { remember(code, room); return {room, ...result}; }
+    if (!moved && result.skip) { remember(code, room, draft); return {room, draft, ...result}; }
     room.version = before + 1;
     const left = Math.ceil((room.activeAt - now) / 1000) + IDLE;
     if (await swap(roomKey(code), before, room, Math.max(1, room.players.length ? left : 1))) {
-      remember(code, room);
+      remember(code, room, draft);
       if (room.open) await list(room, now);
-      return {room, ...result};
+      return {room, draft, ...result};
     }
     await new Promise(resolve => setTimeout(resolve, 15 + randomInt(60)));
   }
@@ -208,7 +209,7 @@ export default async function handler(req, res) {
 
     const mine = room => room?.players.find(player => player.key === key);
     if (action === 'state') {
-      let room = await glance(code), me = mine(room);
+      let {room, draft} = await glance(code), me = mine(room);
       const now = Date.now();
       // Most polls only read. One saves when something is due, or to say this player is still here.
       if (me && (now - me.seen > SEEN_EVERY || advance(structuredClone(room), now, today()))) {
@@ -217,15 +218,22 @@ export default async function handler(req, res) {
           if (player && at - player.seen > SEEN_EVERY) { player.seen = at; return {}; }
           return {skip: true};
         });
-        room = done?.room; me = mine(room);
+        room = done?.room; draft = done?.draft; me = mine(room);
       }
-      return reply(200, me ? view(room, me.id, Date.now()) : {gone: true});
+      // The holder's own polls carry what they have typed so far, for the others to see.
+      if (me && typeof body.draft === 'string' && canAnswer(room, me.id, body.turn, now)) {
+        draft = {turn: room.turn, text: cleanDraft(body.draft), at: now};
+        await data('SET', draftKey(code), JSON.stringify(draft), 'EX', 60);
+        const kept = recent.get(code);
+        if (kept) kept.draft = draft;
+      }
+      return reply(200, me ? view(room, me.id, Date.now(), draft) : {gone: true});
     }
     if (action === 'answer') {
       if (typeof body.answer !== 'string' || !body.answer.trim() || body.answer.length > 80 || !Number.isInteger(body.turn)) return reply(400, {error: 'Invalid answer'});
       const done = await answer(code, key, body), me = mine(done?.room);
       if (!me) return reply(200, {gone: true});
-      return reply(200, {status: done.status, suggestion: done.suggestion, room: view(done.room, me.id, Date.now())});
+      return reply(200, {status: done.status, suggestion: done.suggestion, room: view(done.room, me.id, Date.now(), done.draft)});
     }
     const acts = {
       leave: (room, me, now) => leave(room, me.id, now),
@@ -242,7 +250,7 @@ export default async function handler(req, res) {
     if (!Object.hasOwn(acts, action)) return reply(400, {error: 'Invalid request'});
     const done = await change(code, (room, now) => { const me = mine(room); if (!me) return {skip: true}; me.seen = now; acts[action](room, me, now); });
     const me = mine(done?.room);
-    return reply(200, me ? view(done.room, me.id, Date.now()) : {gone: true});
+    return reply(200, me ? view(done.room, me.id, Date.now(), done.draft) : {gone: true});
   } catch (error) {
     if (error instanceof Refusal) return reply(error.code, {error: error.message});
     console.error('Buffer Party failed:', error.message);
