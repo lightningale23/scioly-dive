@@ -12,10 +12,10 @@ import {buddyNames, FUSE_MIN, FUSE_MAX} from './party-buddies.js';
 
 export const LAG = 1200;            // extra time on each turn's minimum, since players hear of it by polling
 export const METER = 600;           // points that earn a heart
-export const BREAK = 2500;          // pause after a pop, before the next prompt
-export const LAPS = 3;               // a prompt nobody pops on ends once everyone in has answered it this often
+export const BREAK = 2000;          // pause after a pop, before the next prompt
+export const PROMPT_TIME = 60000;    // a prompt nobody pops on ends with the first answer after this long
 export const AGAIN = 1500;           // the shorter pause when the same prompt goes on
-export const SWITCH = 3000;          // time to read a prompt that follows an answer instead of a pop
+export const SWITCH = 3000;          // pause to read every new prompt before play goes on
 export const FIRST = 4000;          // time to read the first prompt
 export const MAX_PLAYERS = 10;
 export const PUBLIC_WAIT = 20000;   // a public room starts this long after its second player joins
@@ -137,7 +137,7 @@ function light(room, holder, at, day, random) {
   if (!fresh.length) { room.asked = []; fresh = pool; }
   [room.event, room.prompt] = fresh[Math.floor(random() * fresh.length)];
   room.asked = [...room.asked, room.prompt].slice(-60);
-  Object.assign(room, {round: room.round + 1, used: [], given: {}, lap: null, fresh: null});
+  Object.assign(room, {round: room.round + 1, used: [], promptAt: at, lap: null, fresh: null});
   for (const player of room.players) player.now = null; // each player's latest answer on this prompt
   fuse(room, holder, at, random);
 }
@@ -155,8 +155,7 @@ function after(room, id) {
 // Hands the flask on from `id`; `next` is the player after them. When that ends the last lap, advance()
 // brings the new prompt, starting with `next`.
 function pass(room, id, next, now) {
-  // given: how many answers each player has had accepted on this prompt.
-  if (!room.lap && alive(room).every(player => (room.given?.[player.id] ?? 0) >= LAPS)) room.lap = [id];
+  if (!room.lap && now - room.promptAt >= PROMPT_TIME) room.lap = [id]; // time's up, but never in the middle of a turn
   if (room.lap) {
     room.lap = lapLeft(room).filter(entry => entry !== id);
     if (!room.lap.length) { room.fresh = next; room.holder = null; room.hold = null; return; }
@@ -214,7 +213,7 @@ export function advance(room, now, day, random = Math.random) {
       const {next, done} = room.pop, lap = done ? [] : lapLeft(room);
       room.pop = null;
       if (lap.length) { room.lap = lap; fuse(room, lap[0], now, random); }
-      else light(room, room.players.some(player => player.id === next && player.hearts > 0) ? next : alive(room)[0].id, now, day, random);
+      else light(room, room.players.some(player => player.id === next && player.hearts > 0) ? next : alive(room)[0].id, now + SWITCH, day, random);
       changed = true;
       continue;
     }
@@ -250,7 +249,7 @@ export function release(room, now) {
   if (!room.hold) return;
   // The turn's age skips the pause too, so the gauge on the page stays true.
   const paused = Math.min(now, room.hold.until) - room.hold.at;
-  room.popAt += paused; room.litAt += paused;
+  room.popAt += paused; room.litAt += paused; room.promptAt += paused;
   room.hold = null;
 }
 export const isUsed = (room, name) => room.used.includes(normalize(name));
@@ -261,7 +260,6 @@ export function accept(room, {canonical, points, judged, fact}, now) {
   player.seen = now;
   player.points += points; player.answers++;
   player.now = {answer: canonical, points};
-  room.given = {...room.given, [player.id]: (room.given?.[player.id] ?? 0) + 1};
   // Someone who can't hold another heart keeps a full meter, so only what fits is added.
   const most = Math.max(4, room.settings.hearts), size = player.hearts < most ? points : Math.min(points, METER - player.meter);
   player.meter += size;

@@ -57,19 +57,19 @@ test('after a pop everyone else still takes a turn on the prompt, then a new one
   assert.deepEqual([room.holder, room.prompt], [c, prompt]);
   now = room.popAt; awake(room, now); party.advance(room, now, DAY, half);
   assert.deepEqual([hearts(c), room.pop.done, room.pop.examples.length], [1, true, 3]);
-  party.advance(room, room.pop.until, DAY, half);
+  const over = room.pop.until; party.advance(room, over, DAY, half);
   assert.deepEqual([room.holder, room.round, room.lap], [a, 2, null]);
+  assert(!party.canAnswer(room, a, room.turn, over + party.SWITCH - 1));
   assert.notEqual(room.prompt, prompt);
 });
 
-test('a prompt nobody pops on changes once everyone has answered it three times', () => {
-  const room = game(), {prompt} = room, first = room.holder, now = party.FIRST;
-  for (let i = 0; i < 9; i++) {
-    assert.deepEqual([room.prompt, room.round], [prompt, 1]);
-    party.accept(room, free(room), now + i); party.advance(room, now + i, DAY, half);
-  }
-  assert.deepEqual([room.holder, room.round, room.given], [first, 2, {}]);
-  assert.notEqual(room.prompt, prompt);
+test('a prompt nobody pops on changes with the first answer after its time is up', () => {
+  const room = game(), {prompt} = room, end = party.FIRST + party.PROMPT_TIME;
+  for (let now = party.FIRST; now < end; now += 7000) { party.accept(room, free(room), now); party.advance(room, now, DAY, half); assert.deepEqual([room.prompt, room.round], [prompt, 1]); }
+  awake(room, end); assert(!party.advance(room, end + 1, DAY, half)); // nobody is cut off mid-turn
+  party.accept(room, free(room), end + 500); party.advance(room, end + 500, DAY, half);
+  assert.equal(room.round, 2); assert.notEqual(room.prompt, prompt);
+  assert.equal(room.litAt, end + 500 + party.SWITCH); // time to read it
 });
 
 test('an answer or a leaver can end the last lap', () => {

@@ -2,7 +2,7 @@
 // but the room lives in this browser and bots fill the other seats, so it costs no storage and no AI checks.
 // `post` answers the page's requests the way api/party.js does; `control` is what the DEV tab's buttons do.
 import {matchAnswer} from './matching.js';
-import {cleanDraft, say, accept, advance, alive, bankFor, canAnswer, cleanSettings, isUsed, join, newRoom, remove, start, toLobby, view} from './party-room.js';
+import {cleanDraft, say, accept, advance, alive, bankFor, canAnswer, cleanSettings, isUsed, join, newRoom, PROMPT_TIME, remove, start, toLobby, view} from './party-room.js';
 import {buddyNames, CRITICAL} from './party-buddies.js';
 
 // How often each kind of bot fails to answer and lets the flask run.
@@ -20,7 +20,7 @@ export function soloParty({day, bots = 4, skill = 'normal', now = Date.now, rand
     const at = now(), passed = at - last;
     last = at;
     awake(at);
-    if (frozen && room.phase === 'play' && !room.pop && at > room.litAt) { room.litAt += passed; room.popAt += passed; if (plan) { plan.from += passed; plan.at += passed; } }
+    if (frozen && room.phase === 'play' && !room.pop && at > room.litAt) { room.litAt += passed; room.promptAt += passed; room.popAt += passed; if (plan) { plan.from += passed; plan.at += passed; } }
     if (advance(room, at, day, random)) version++;
     if (echo && at >= echo.at) { say(room, echo.id, echo.text, at); echo = null; version++; }
     if (room.phase !== 'play' || room.pop || room.holder === me) { plan = null; return; }
@@ -108,7 +108,8 @@ export function soloParty({day, bots = 4, skill = 'normal', now = Date.now, rand
   }
   // For the DEV tab only: this is the hidden timer.
   const status = () => ({phase: room.phase, round: room.round, frozen: Boolean(frozen), holder: room.players.find(player => player.id === room.holder)?.name ?? null,
-    popsIn: room.phase === 'play' && !room.pop ? Math.max(0, room.popAt - now()) : null, left: alive(room).length});
+    popsIn: room.phase === 'play' && !room.pop ? Math.max(0, room.popAt - now()) : null, left: alive(room).length,
+    promptIn: room.phase === 'play' && !room.lap ? Math.max(0, room.promptAt + PROMPT_TIME - now()) : null});
   if (run) loop = setInterval(step, 150);
   return {post, control, status, step, room, stop: () => clearInterval(loop)};
 }

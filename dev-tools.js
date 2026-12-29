@@ -44,7 +44,7 @@ export function mountDevTools(hooks){
     const s=hooks.party.status();
     if(!s)return 'Not running.';
     if(s.phase!=='play')return s.phase==='over'?'Game over.':'In the lobby.';
-    return `Round ${s.round} · ${s.left} left · `+(s.popsIn==null?'popped':`flask with ${esc(s.holder)} · pops in <b>${(s.popsIn/1000).toFixed(1)} s</b>${s.frozen?' (frozen)':''}`);
+    return `Round ${s.round} · ${s.left} left · `+(s.popsIn==null?'popped':`flask with ${esc(s.holder)} · pops in <b>${(s.popsIn/1000).toFixed(1)} s</b>${s.frozen?' (frozen)':''}`)+(s.promptIn==null?'':` · prompt time left ${Math.ceil(s.promptIn/1000)} s`);
   }
   function storage(){
     const rows=[];

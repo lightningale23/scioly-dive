@@ -43,7 +43,8 @@ const rules = ['Everyone gets the same prompt. When you hold the flask, type an 
   'The flask settles each time it is passed, but how long it lasts changes from turn to turn. A hidden timer of 10 to 30 seconds carries over, and if it is nearly out, the next player still gets the shortest turn.',
   'Everyone sees what the player with the flask is typing.',
   'Holding it when it pops costs a heart. Wrong answers only cost time.',
-  'After the first pop on a prompt, everyone else still in takes one more turn on it. Then a new prompt starts. If nobody pops, it changes once everyone has answered it 3 times.',
+  'After the first pop on a prompt, everyone else still in takes one more turn on it. Then a new prompt starts. If nobody pops for a minute, the next answer brings a new prompt.',
+  'Every new prompt starts with a 3-second pause to read it.',
   'Rarer answers score more, and every 600 points earns a heart. Each answer adds a section to your bar in its rarity’s color; a full bar is a heart.',
   'The last player with a heart wins.',
   'Press / to chat with the room, or use the chat button. Everyone in the room sees your name and messages.'];
@@ -256,7 +257,7 @@ export function mountParty({app, draw, read, save, tone, escapeText, tierNames, 
     }
     const holding = room.holder === room.you;
     $('.partyGame').classList.toggle('mine', holding && !waiting);
-    if (input) input.placeholder = holding ? 'Your turn! Type an answer, then Enter' : 'Get an answer ready…';
+    if (input) input.placeholder = waiting ? 'Read the prompt…' : holding ? 'Your turn! Type an answer, then Enter' : 'Get an answer ready…';
     seats($('.seats'));
     chat.turn(holding && !waiting);
     if (holding && !waiting && seen.turn !== room.turn) { seen.turn = room.turn; feedback(''); tone(660); }
@@ -303,7 +304,7 @@ export function mountParty({app, draw, read, save, tone, escapeText, tierNames, 
         + (room.last?.fact ? `<small>${escapeText(room.last.answer)}: ${escapeText(room.last.fact)}</small>` : '');
     } else {
       const mine = room.holder === room.you, who = nameOf(room.holder);
-      line = room.age < 0 ? (mine ? 'You go first. Get ready!' : who + ' goes first. Get ready!') : room.checking ? 'Checking that one…' : mine ? 'Your turn!' : who + '’s turn';
+      line = room.age < 0 ? '<b class="newPrompt">NEW PROMPT</b>' + (mine ? 'You go first' : who + ' goes first') + '<span class="count" aria-hidden="true"></span>' : room.checking ? 'Checking that one…' : mine ? 'Your turn!' : who + '’s turn';
       if (room.last?.heart) line += `<small>${nameOf(room.last.id)} earned a heart!</small>`;
     }
     put($('.partySay'), line);
@@ -391,6 +392,8 @@ export function mountParty({app, draw, read, save, tone, escapeText, tierNames, 
     game.style.setProperty('--heat', holding ? heat.toFixed(3) : 0); game.style.setProperty('--shade', color);
     game.style.setProperty('--beat', Math.max(.22, 1.1 - heat * .9).toFixed(2) + 's');
     if (!holding) { table && (table.holder = null); return; }
+    const count = $('.count'), left = age < 0 ? String(Math.ceil(-age)) : '';
+    if (count && count.textContent !== left) { count.textContent = left; if (left) tone(420); }
     const angle = angleOf(room.holder), {cx, cy, rx, ry, sh, half} = table;
     if (table.holder !== room.holder || table.fresh) {
       const moved = table.holder != null && table.holder !== room.holder;
@@ -428,7 +431,8 @@ export function mountParty({app, draw, read, save, tone, escapeText, tierNames, 
   async function submit() {
     const input = $('.answer'), typed = input.value.trim(), turn = room.turn, round = room.round;
     if (!typed || busy) return;
-    if (room.pop || room.holder !== room.you || room.age < 0) return feedback('Hold that thought until you have the flask.');
+    if (room.holder === room.you && room.age < 0) return feedback('Wait for the countdown.');
+    if (room.pop || room.holder !== room.you) return feedback('Hold that thought until you have the flask.');
     busy = true; feedback('Checking…');
     // readOnly, not disabled, so a phone's keyboard stays up.
     input.readOnly = true;

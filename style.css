@@ -478,7 +478,10 @@ body.calm .diveScreen.playing .promptCard{animation:cardDive 3s both}body.calm.k
 @keyframes flaskBob{from{transform:translateY(0)}to{transform:translateY(-4px)}}
 @keyframes flaskSwell{from{transform:scale(.97,1.02)}to{transform:scale(1.09,.97)}}
 @keyframes flaskRattle{0%{transform:translate(-3px,0) rotate(-3deg)}50%{transform:translate(3px,-2px) rotate(3deg)}100%{transform:translate(-2px,-1px) rotate(-2deg)}}
-.partySay{margin:0;text-align:center;font-size:21px;line-height:1.15;color:#d5e2f1;overflow-wrap:anywhere}.partySay small{display:block;font-size:17px;color:#a8bad2}
+.partySay{margin:0;text-align:center;font-size:21px;line-height:1.15;color:#d5e2f1;overflow-wrap:anywhere}
+.newPrompt{display:block;font-weight:400;letter-spacing:.14em;color:#ffe588}.count{display:block;font-size:54px;line-height:.95;color:#ffe588}body.keyboard .count{font-size:34px}
+.partyGame[data-stage=idle] .flask{opacity:.35}
+.partySay small{display:block;font-size:17px;color:#a8bad2}
 .seat .said,.seat .typing{position:absolute;top:calc(100% + 5px);left:50%;transform:translateX(-50%);max-width:150px;padding:0 7px;background:#08101de0;font-size:18px;line-height:20px;white-space:pre;overflow:hidden;text-overflow:ellipsis;color:var(--ink)}.seat .said:empty,.seat .typing[hidden],.seat:has(.typing:not([hidden])) .said{display:none}
 .seat .typing{display:flex;justify-content:flex-end;max-width:230px;padding:1px 7px;color:#fff;background:#08101d;box-shadow:0 0 0 1px var(--shade);font-size:20px;text-overflow:clip}.seat .typing i{flex:none;font-style:normal}.seat .typing::after{content:"";flex:none;width:8px;height:16px;margin:2px 0 0 2px;background:var(--shade);animation:caretBlink .8s steps(2) infinite}
 .seat[data-side=left] .typing{left:0;transform:none}.seat[data-side=right] .typing{left:auto;right:0;transform:none}
