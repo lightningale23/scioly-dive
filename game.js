@@ -3,8 +3,9 @@ import {selection} from './selection.js';
 import {events,packs} from './client-catalog.js';
 import {dailyOnly,modeAllowed,judgeUrl,partyOpen} from './features.js';
 import {dailyDay,dailyStart,playDay} from './daily-clock.js';
-import {drawDeepObjects,drawSkyObjects,drawKrill} from './scene-art.js';
-import {drawDrifters,drawBoatTelescope,drawBuoy,drawKelp,drawCrystal,drawMolecules,drawSonar,drawSplash,splashWave,drawBubble,drawUnderLight,drawStreaks,drawVents} from './scene-fx.js';
+import {drawOcean} from './ocean-layout.js';
+import {drawSkyObjects,drawKrill} from './scene-art.js';
+import {drawBoatTelescope,drawBuoy,drawKelp,drawCrystal,drawMolecules,drawSonar,drawSplash,splashWave,drawBubble,drawUnderLight,drawStreaks,drawVents} from './scene-fx.js';
 import {tally,standing,curveMarkup} from './score-curve.js';
 import {mountParty} from './party.js';
 import {playSound,stepOf,wakeSound} from './sounds.js';
@@ -950,8 +951,8 @@ function draw(displayDepth=score,descentStart=null){
        if(rock)g.drawImage(rock[side],side?w-wide:0,0);else paintRock(g,side,edge,dir);
        for(let j=0;j<count;j++){
          const [y,reach]=shelf(side,j);
-         // Each zone's own seafloor: Botany kelp in the sunlit shallows (near the Water Quality and
-         // Botany objects), Rocks & Minerals crystals in the abyss (near Dynamic Planet and Rocks & Minerals).
+         // Each zone's own seafloor: Botany kelp in the sunlit shallows, Rocks & Minerals
+         // crystals in the abyss.
          const tu=w<=540?2:3;
          if(depth<700&&j%3===side)drawKelp(g,edge+dir*reach*.5,y-pitch*.27,t,tu,10+j%5);
          if(depth>=4400&&j%2===side)drawCrystal(g,edge+dir*reach*.35-tu*1.5,y-pitch*.33-tu*3,t,tu,j+side*3);
@@ -974,8 +975,7 @@ function draw(displayDepth=score,descentStart=null){
      }
      if(depth>=1000)for(let i=0;i<14;i++){const glow=Math.sin(t*(.6+i%4*.2)+i*2.1);if(glow>.55)rect(((i*3301+57)%991)/991*w,((i*1871+(depth*step/100|0))%997)/997*h,2,2,i%3?'#6af0d4':'#9fb6ff')}
      drawMolecules(g,w,0,h,t,depth<1000?5:3,w<=540?1.2:1.8);
-     drawDrifters(g,w,h,depth,marker,step,t,w<=540?2:3);
-     drawDeepObjects(g,w,h,depth,marker,step,t);
+     drawOcean(g,w,h,depth,marker,step,t,dive);
      const zero=Math.floor(depth/100)*100;
      g.font='15px VT323,monospace';g.textAlign='right';
      for(let i=-5;i<7;i++){

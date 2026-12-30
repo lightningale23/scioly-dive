@@ -1,4 +1,3 @@
-import {deepDepth} from './scene-art.js';
 // Extra life for the canvas scene: drifting molecules, sonar pings, hydrothermal vent bubbles, and the
 // splash, bubble, light and speed effects used when the sub dives in, descends and surfaces.
 // Like scene-art.js, everything is a pure function of the time t (seconds) and its arguments.
@@ -122,8 +121,7 @@ export function drawStreaks(g,w,h,t,strength,dir=1){
  g.restore();
 }
 
-// Bubble columns rising from hydrothermal vents along the shelves, in the abyss around the Dynamic
-// Planet, Thermodynamics and Rocks & Minerals objects.
+// Bubble columns rising from hydrothermal vents along the shelves, in the abyss.
 export function drawVents(g,w,h,t){
  for(let v=0;v<4;v++){
    const x=v%2?w-w*(.06+.05*v):w*(.06+.05*v);
@@ -134,81 +132,8 @@ export function drawVents(g,w,h,t){
  }
 }
 
-// ---- A second object for some events, in that event's territory ----------------------------
-// scene-art.js hangs one object per event at its own depth. Six events also get a companion that
-// swims slowly around the water just below their object, so each stretch of the dive belongs to
-// one event instead of the same things drifting past at every depth: a Codebusters cipher that
-// decodes itself, a Designer Genes chromosome, a Disease Detectives bacteriophage, Anatomy &
-// Physiology red blood cells, a Circuit Lab LED circuit and a Forensics fingerprint.
 const ink={p:'#ff709f',y:'#ffe588',w:'#e7f1ef',v:'#c1a2ff',V:'#e6dbff',s:'#9aaac1',t:'#d9b27a',b:'#4f8fbf',r:'#ef5a5a',k:'#13202c',g:'#7fd38b',G:'#3f8f5a'};
 function pixels(g,rows,x,y,u,pal=ink){rows.forEach((row,j)=>[...row].forEach((c,k)=>{if(c!==' ')px(g,x+k*u,y+j*u,u,u,pal[c])}))}
-const chromosome=['pp     pp',' pp   pp ',' yp   py ','  pp pp  ','   pwp   ','  pp pp  ',' py   yp ',' pp   pp ','pp     pp','p       p'];
-const phage=['   vvv   ','  vVVVv  ',' vVVVVVv ',' vVVVVVv ','  vVVVv  ','   vvv   ','    s    ','    s    ','    s    ','   sss   '];
-const ciphers=[['GLYH GHHSHU','DIVE DEEPER'],['VLQN GHHSHU','SINK DEEPER'],['UDUHU DQVZHUV','RARER ANSWERS']];
-const drifters=[
- ['Codebusters',(g,x,y,u,t)=>{
-   // Shift-3 Caesar ciphers: each cycle the letters decode one by one, hold, then scramble again.
-   const cycle=Math.floor(t/7),phase=frac(t/7)*7,[code,plain]=ciphers[cycle%ciphers.length];
-   const solved=phase<2?0:phase<4.5?Math.floor((phase-2)/2.5*(plain.length+1)):phase<6.2?plain.length:0;
-   g.font=Math.round(u*7)+'px VT323,monospace';g.textAlign='left';
-   [...code].forEach((c,i)=>{g.fillStyle=i<solved?'#7fd38b':'#ffe588';g.fillText(i<solved?plain[i]:c,x+i*u*4,y+u*6)});
-   return code.length*4;
- },10],
- ['Designer Genes',(g,x,y,u,t)=>{const tilt=Math.round(Math.sin(t*.7));pixels(g,chromosome,x+tilt*u,y,u);return 9},10],
- ['Disease Detectives',(g,x,y,u,t)=>{
-   pixels(g,phage,x,y,u);
-   const kick=Math.sin(t*3)>0?1:0;
-   for(const d of [-1,1])for(let k=1;k<=3;k++)px(g,x+(4+d*k)*u,y+(10+Math.min(k,2)+(k===3?kick:0))*u,u,u,ink.s);
-   return 9;
- },13],
- ['Anatomy & Physiology',(g,x,y,u,t)=>{
-   // Red blood cells tumble: each biconcave disc narrows as it turns edge-on.
-   for(let n=0;n<3;n++){
-     const f=Math.abs(Math.cos(t*.8+n*1.3)),cx=x+(4+n*7)*u,cy=y+(4+(n%2)*3)*u;
-     for(let j=-3;j<=3;j++){
-       const half=Math.max(0,Math.round(Math.sqrt(12-j*j)*Math.max(.25,f)));
-       for(let i=-half;i<=half;i++)px(g,cx+i*u,cy+j*u,u,u,f>.45&&Math.abs(i)<=Math.round(f)&&Math.abs(j)<=1?'#b33a4a':ink.r);
-     }
-   }
-   return 22;
- },11],
- ['Circuit Lab',(g,x,y,u,t)=>{
-   // A battery, a banded resistor and an LED in a loop; the LED blinks.
-   const on=t%1.4<.9;
-   for(let k=0;k<20;k++){px(g,x+k*u,y,u,u,ink.s);px(g,x+k*u,y+8*u,u,u,ink.s)}
-   for(let j=0;j<9;j++){px(g,x,y+j*u,u,u,ink.s);px(g,x+19*u,y+j*u,u,u,ink.s)}
-   pixels(g,['  tttttt  ','sstbtrtytss','  tttttt  '],x+5*u,y-u,u);
-   px(g,x-u,y+3*u,3*u,u,ink.w);px(g,x-2*u,y+5*u,5*u,u,ink.w);
-   g.save();if(on){g.shadowColor='#ffe588';g.shadowBlur=14}
-   pixels(g,[' LL ','LLLL','LLLL'],x+17*u,y+6*u,u,{L:on?'#ffe588':'#6b5a2a'});
-   g.restore();
-   return 20;
- },10],
- ['Forensics',(g,x,y,u,t)=>{
-   // A fingerprint: concentric ridges in an oval, with a whorl break.
-   for(let j=-6;j<=6;j++)for(let i=-5;i<=5;i++){
-     const d=Math.sqrt(i*i+(j/1.3)**2);
-     if(d<=5.2&&Math.round(d)%2===0&&!(i===1&&j<0&&j>-4))px(g,x+(5+i)*u,y+(6+j)*u,u,u,'#c9d3dd');
-   }
-   return 11;
- },13],
-];
-// Each companion hangs halfway between its event's object and the next one down (deepDepth + 170 m)
-// and wanders side to side across the middle of the screen. y follows the depth ruler in draw().
-export function drawDrifters(g,w,h,depth,marker,step,t,u=2){
- g.save();
- drifters.forEach(([event,paint,rows],i)=>{
-   const home=deepDepth(event);if(home===null)return;
-   const y=marker+(home+170-depth)*step/100+Math.sin(t*.6+i)*6;
-   if(y<-rows*u-30||y>h+30)return;
-   const x=w*.5+Math.sin(t*.07+i*2.1)*w*.24-10*u;
-   g.globalAlpha=.75;
-   const cols=paint(g,x,y,u,t);
-   g.globalAlpha=.6;g.font='14px VT323,monospace';g.textAlign='center';g.fillStyle='#86a5ba';
-   g.fillText(event.toUpperCase(),x+cols*u/2,y+rows*u+14);
- });
- g.restore();
-}
 
 // Surface props: an Astronomy telescope on the boat's bow (x,y: the boat sprite's origin, s: its
 // cell size) and a Water Quality monitoring buoy with a blinking light and a sensor line.
