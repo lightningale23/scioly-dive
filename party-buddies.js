@@ -7,6 +7,6 @@ export const buddyNames = buddies.map(([, name]) => name);
 // worse. `ready` is how long this turn is safe, which every player could work out for themselves (party-room.js).
 export const strainAt = (age, ready) => age < ready ? Math.max(0, age / ready) : 1 + (age - ready) / 8000;
 // The points that earn a heart.
-export const METER = 300;
+export const METER = 450;
 // A fresh flask lasts between these many milliseconds.
 export const FUSE_MIN = 10000, FUSE_MAX = 30000;
