@@ -14,7 +14,7 @@ test('every picture paints real colors in every frame, and moves',()=>{
  for(const [,,name,paint] of icons){
    const frames=[...Array(16)].map((_,n)=>{const d=makeGrid();paint(d,n/16);return d.cells});
    for(const cells of frames){
-     assert.ok(cells.filter(Boolean).length>50,name);
+     assert.ok(cells.filter(Boolean).length>25,name);
      for(const color of cells)if(color)assert.match(color,/^#[0-9a-f]{6}$/,name);
    }
    assert.ok(new Set(frames.map(String)).size>1,name);

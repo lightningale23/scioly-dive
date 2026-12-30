@@ -78,7 +78,9 @@ export function drawOcean(g,w,h,depth,marker,step,t,seed){
    g.globalAlpha=.9;
    g.drawImage(canvas,frame*W,0,W,H,Math.round(x),Math.round(y),width,H*u);
    g.globalAlpha=.8;g.fillStyle='#8fb0c6';
-   g.fillText(icon[0].toUpperCase(),x+middle*u,y+bottom*u+13);
+   // The label is often wider than the picture, so near an edge it slides in to stay whole (about 6 px a letter).
+   const half=icon[0].length*3;
+   g.fillText(icon[0].toUpperCase(),Math.max(half+4,Math.min(w-half-(w<=540?46:64),x+middle*u)),y+bottom*u+13);
  });
  g.restore();
 }
