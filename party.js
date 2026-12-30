@@ -41,7 +41,7 @@ const rules = ['Everyone gets the same prompt. When you hold the flask, type an 
   'Everyone sees what the player with the flask is typing.',
   'Holding it when it pops costs a heart. Wrong answers only cost time.',
   'After the first pop on a prompt, everyone else still in takes one more turn on it. Then a new prompt starts. If nobody pops for a minute, the next answer brings a new prompt.',
-  'A new prompt falls onto the table. Read it on the way down: you can answer once it lands, and the timer only starts then.',
+  'A new prompt sinks onto the table. Read it on the way down: you can answer once it settles, and the timer only starts then.',
   `Rarer answers score more, and every ${METER} points earns a heart. Each answer adds a section to your bar in its rarity’s color; a full bar is a heart.`,
   'The last player with a heart wins.',
   'Using a slur in the chat, an answer or your name bans your network from Buffer Party for 24 hours.',
@@ -90,7 +90,7 @@ export function mountParty({app, draw, read, save, sound, escapeText, tierNames,
     clearTimeout(timer);
     if (!code) return;
     const pace = solo ? 200 : document.hidden ? 6000 : failures ? Math.min(8000, 1000 * 2 ** failures) : chat.lively() ? 500 : room?.phase === 'play' ? 800 : 1500;
-    // Asks again right as a pause ends, so nobody misses the start of a new prompt's fall.
+    // Asks again right as a pause ends, so nobody misses the start of a new prompt's descent.
     if (!solo && room?.pop && room.phase === 'play' && !failures && !document.hidden) return void (timer = setTimeout(poll, Math.min(pace, Math.max(100, room.pop.left + 40))));
     timer = setTimeout(poll, pace);
   }
@@ -275,7 +275,7 @@ export function mountParty({app, draw, read, save, sound, escapeText, tierNames,
     $('.partyGame').classList.toggle('waiting', waiting);
     if (input) input.placeholder = waiting ? 'Read the prompt…' : holding ? 'Your turn! Type an answer, then Enter' : 'Get an answer ready…';
     seats($('.seats'));
-    if (waiting) fall(); else if (seen.falling === room.round) land();
+    if (waiting) sink(); else if (seen.sinking === room.round) settle();
     chat.turn(holding && !waiting);
     let begins = false;
     if (holding && !waiting && seen.turn !== room.turn) { seen.turn = room.turn; feedback(''); begins = true; }
@@ -291,35 +291,39 @@ export function mountParty({app, draw, read, save, sound, escapeText, tierNames,
     if (begins) sound('turn', {delay: answered ? .3 : 0});
     tick();
   }
-  // A new prompt falls onto the table, readable all the way: in from above, a slow drift, then a drop. It lands
-  // exactly when it can be answered, which is also when the flask's timer starts, so no countdown is shown.
-  let falling = null;
-  function fall() {
+  // A new prompt sinks onto the table like something dropped in water, readable almost at once: it slips in
+  // from above, then goes down slowly, swaying, with bubbles coming off it. It settles exactly when it can be answered, which is also when
+  // the flask's timer starts, so no countdown is shown.
+  let sinking = null;
+  function sink() {
     const wait = litAt - performance.now();
-    if (seen.falling === room.round || wait < 200) return;
-    seen.falling = room.round;
+    if (seen.sinking === room.round || wait < 200) return;
+    seen.sinking = room.round;
     const round = room.round;
     setTimeout(() => begin(round), wait);
     if (!fxOn()) return;
-    const card = $('.promptCard'), box = card.getBoundingClientRect(), drift = Math.min(200, Math.max(24, box.top - 10));
-    $('.middle').classList.add('falling');
-    falling = card.animate([
-      {translate: `0 ${-box.bottom - 20}px`, rotate: '-5deg', easing: 'cubic-bezier(.2,.8,.4,1)'},
-      {translate: `0 ${-drift}px`, rotate: '1.5deg', offset: Math.min(.4, 380 / wait), easing: 'linear'},
-      {translate: `0 ${-drift * .58}px`, rotate: '-1deg', offset: Math.max(.5, 1 - 330 / wait), easing: 'cubic-bezier(.6,0,1,.6)'},
-      {translate: '0 0', rotate: '0deg'},
-    ], {duration: Math.max(150, wait - 30)});
+    const card = $('.promptCard'), box = card.getBoundingClientRect(), drift = Math.min(200, Math.max(24, box.top - 8)), entry = box.bottom + 20 - drift, sway = Math.min(22, box.left + 4), steps = 30;
+    $('.middle').classList.add('sinking');
+    sinking = card.animate(Array.from({length: steps + 1}, (_, i) => {
+      const left = 1 - i / steps, swing = i / steps * Math.PI * 3.5; // the sway dies out as it settles
+      return {translate: `${(Math.sin(swing) * sway * left).toFixed(1)}px ${(-drift * (.6 * left + .4 * left ** 2) - entry * left ** 9).toFixed(1)}px`, rotate: (Math.cos(swing) * 3.2 * left).toFixed(2) + 'deg'};
+    }), {duration: Math.max(150, wait - 30)});
   }
-  function land() {
-    seen.falling = null;
-    falling?.cancel(); falling = null;
-    $('.middle').classList.remove('falling');
-    sound('thud', {volume: .9});
+  function trail() {
+    if (!sinking || Math.random() < .35) return;
+    const box = $('.promptCard').getBoundingClientRect();
+    if (box.top > 0) bubbles(box.left + box.width * Math.random(), box.top + 4, 2, 10);
+  }
+  function settle() {
+    seen.sinking = null;
+    sinking?.cancel(); sinking = null;
+    $('.middle').classList.remove('sinking');
+    sound('settle', {volume: .9});
     if (!fxOn()) return;
     const card = $('.promptCard'), box = card.getBoundingClientRect();
-    card.animate([{scale: '1.05 .82'}, {scale: '.98 1.05', offset: .4}, {scale: '1.01 .99', offset: .7}, {scale: '1 1'}], {duration: 380, easing: 'ease-out'});
-    card.animate([{boxShadow: '0 0 0 3px #ffe588,0 0 40px #ffe588'}, {boxShadow: '0 0 0 14px #ffe58800,0 0 40px #ffe58800'}], {duration: 520, easing: 'ease-out'});
-    for (const x of [.12, .88]) burst(box.left + box.width * x, box.bottom, {colors: ['#ffe588', '#4de3ff', '#ffffff'], count: 9, power: .55});
+    card.animate([{translate: '0 0', scale: '1 1'}, {translate: '0 4px', scale: '1.015 .96', offset: .3}, {translate: '0 -2px', scale: '.995 1.01', offset: .65}, {translate: '0 0', scale: '1 1'}], {duration: 520, easing: 'ease-in-out'});
+    card.animate([{boxShadow: '0 0 0 3px #ffe588,0 0 40px #ffe588'}, {boxShadow: '0 0 0 14px #ffe58800,0 0 40px #ffe58800'}], {duration: 600, easing: 'ease-out'});
+    for (const x of [.04, .5, .96]) bubbles(box.left + box.width * x, box.bottom - 4, 3, 26);
   }
   // The first turn on a prompt begins between polls.
   function begin(round = room?.round) {
@@ -550,7 +554,7 @@ export function mountParty({app, draw, read, save, sound, escapeText, tierNames,
   const beat = setInterval(() => {
     if (screen !== 'game' || !room) return;
     if (ending) finale();
-    else { begin(); tick(); }
+    else { begin(); tick(); trail(); }
     typed();
   }, 100);
   const painting = setInterval(() => { if (screen === 'game' && room && fxOn()) paint(); }, 40);
@@ -562,7 +566,7 @@ export function mountParty({app, draw, read, save, sound, escapeText, tierNames,
   async function submit() {
     const input = $('.answer'), typed = input.value.trim(), turn = room.turn, round = room.round;
     if (!typed || busy) return;
-    if (room.holder === room.you && room.age < 0) return feedback('Wait for the prompt to land.');
+    if (room.holder === room.you && room.age < 0) return feedback('Wait for the prompt to settle.');
     if (room.pop || room.holder !== room.you) return feedback('Hold that thought until you have the flask.');
     busy = true; feedback('Checking…'); sound('ping');
     // readOnly, not disabled, so a phone's keyboard stays up.
