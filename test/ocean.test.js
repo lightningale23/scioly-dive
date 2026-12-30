@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {icons,makeGrid} from '../ocean-icons.js';
 import {oceanLayout,levelAt} from '../ocean-layout.js';
+import {FLOOR} from '../sea-floor.js';
 import {events} from '../prompts.js';
 
 test('every official event has a picture at each level',()=>{
@@ -30,6 +31,6 @@ test('each dive deals its own order, rarer pictures deeper, with no event back b
    assert.equal(new Set(slots.map(slot=>slot.icon)).size,slots.length);
    for(const {icon,depth} of slots.slice(0,23))assert.equal(icon[1],levelAt(depth));
    for(let n=1;n<names.length;n++)assert.ok(!names.slice(Math.max(0,n-5),n).includes(names[n]));
-   assert.ok(slots.at(-1).depth>7000);
+   assert.ok(slots.at(-1).depth>FLOOR-300&&slots.at(-1).depth<FLOOR-90);
  }
 });

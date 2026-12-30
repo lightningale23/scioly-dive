@@ -69,7 +69,7 @@ export function mountDevTools(hooks){
       <section><h3>Play a Daily</h3>
         <div class="devRow"><button type="button" data-dev="prev">◀</button><input type="number" data-dev="day" value="${chosen}" aria-label="Day number"><button type="button" data-dev="next">▶</button><button type="button" data-dev="today">TODAY</button></div>
         <p>Day ${chosen} · played ${dateOf(chosen)}${chosen===day?' (today)':chosen>day?' (upcoming)':' (past)'}</p>
-        <div class="devRow"><button type="button" class="devGo" data-dev="play">PLAY FROM THE START</button><button type="button" data-dev="result">LAST DEV RESULT</button><button type="button" data-dev="random">RANDOM DIVE</button></div>
+        <div class="devRow"><button type="button" class="devGo" data-dev="play">PLAY FROM THE START</button><button type="button" data-dev="result">LAST DEV RESULT</button><button type="button" data-dev="random">RANDOM DIVE</button><button type="button" data-dev="floor">LAND ON THE OCEAN FLOOR</button></div>
       </section>
       <section><h3>Buffer Party, solo</h3>
         <p>The real game against bots, played in this browser. It uses no storage or AI checks, so answers that aren’t listed don’t count here.</p>
@@ -260,6 +260,7 @@ export function mountDevTools(hooks){
       return;
     }
     if(action==='play'){tab.click();hooks.play(chosen);return}
+    if(action==='floor'){tab.click();hooks.floor(chosen);return}
     if(action==='random'){tab.click();hooks.play(Math.floor(Math.random()*90000)+1000);return}
     if(action==='result'){if(hooks.showResult(chosen))tab.click();else e.target.textContent='NO DEV RESULT FOR THIS DAY';return}
     if(action==='expire'){hooks.expire();tab.click();return}

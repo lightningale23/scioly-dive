@@ -5,6 +5,7 @@ import {dailyOnly,modeAllowed,judgeUrl,partyOpen} from './features.js';
 import {dailyDay,dailyStart,playDay} from './daily-clock.js';
 import {drawOcean} from './ocean-layout.js';
 import {drawSkyObjects,drawKrill} from './scene-art.js';
+import {FLOOR,floorAt,drawFloor,drawSilt} from './sea-floor.js';
 import {drawBoatTelescope,drawBuoy,drawKelp,drawCrystal,drawMolecules,drawSonar,drawSplash,splashWave,drawBubble,drawUnderLight,drawStreaks,drawVents} from './scene-fx.js';
 import {tally,standing,curveMarkup} from './score-curve.js';
 import {mountParty} from './party.js';
@@ -355,7 +356,7 @@ async function submit(answer){
  // The sink takes longer the farther it goes (about 2 s for 100 m, 4.2 s for 1,000 m), so the event
  // objects passing by can be seen. --land and --fade time the sinking answer and the card to it.
  const DROP=260, SINK=1800+meters*2.4, HOLD=400;
- app.innerHTML=`<section class="diveScreen" style="--rarity:${tierColors[verdict.points]};--land:${(DROP+SINK)/1000}s;--fade:${(DROP+SINK+HOLD-250)/1000}s">${diveHud()}
+ app.innerHTML=`<section class="diveScreen${score>=FLOOR?' onFloor':''}" style="--rarity:${tierColors[verdict.points]};--land:${(DROP+SINK)/1000}s;--fade:${(DROP+SINK+HOLD-250)/1000}s">${diveHud()}
    ${meters?`<div class="sinkingGuess" aria-hidden="true">${escapeText(answer)}</div>`:''}
    <div class="revealStage"><div class="revealCard" role="status">
      <div class="catchMark" aria-hidden="true"><span>${({10:'✧',15:'✶',30:'🐟',60:'🪸',85:'🐙',100:'🦐'})[verdict.points]||'◇'}</span><i></i><i></i><i></i></div>
@@ -363,7 +364,7 @@ async function submit(answer){
      ${answer?`<p class="catchAnswer">“${escapeText(answer)}”</p>`:''}
      ${meters&&verdict.judged?'<p class="aiNote">AI-checked</p>':''}
      <p class="catchDistance">+${verdict.points} PTS <span>·</span> sink ${meters.toLocaleString()} m</p>
-     ${meters?`<p class="catchLine">${tierLines[verdict.points]}</p>`:''}
+     ${meters?`<p class="catchLine">${score>=FLOOR?'Touchdown! Seven Krillions, and there is no deeper to go.':tierLines[verdict.points]}</p>`:''}
      ${verdict.fact?`<p class="catchFact"><b>Fun fact</b>${escapeText(verdict.fact)}</p>`:''}
      ${examples?`<details class="catchExamples"><summary>Example answers</summary>${examples}</details>`:''}
      ${question.misses?.size?`<details class="missedGuess"><summary>Suggest a missing answer</summary><p>Open a GitHub draft to review and send.</p>${[...question.misses].map(guess=>{
@@ -417,6 +418,7 @@ async function submit(answer){
    if(state!=='reveal'||dive!==activeDive||round!==completedRound)return;
    app.querySelector('.gauge')?.classList.remove('rolling');
    if(meters&&!stillScene.matches)sound('land',{points:verdict.points});
+   if(score>=FLOOR&&fxOn()){motion.siltAt=performance.now();motion.fastUntil=motion.siltAt+3200}
    const mark=app.querySelector('.catchMark')?.getBoundingClientRect();
    if(!mark)return;
    const x=mark.left+mark.width/2,y=mark.top+mark.height/2,color=tierColors[pts]||tierColors[0];
@@ -750,7 +752,7 @@ requestAnimationFrame(ambient);
 // diveAt, the first round's plunge from the boat (3 s, the arrival countdown); transitAt, the swim
 // down between later rounds (3 s); ascent, the climb back to the surface behind the results.
 // drift accumulates the marine snow's travel so each swim down keeps it streaming without a jump.
-const motion={diveAt:0,transitAt:-1e9,drift:0,ascent:null,fastUntil:0,sinkSpeed:0};
+const motion={diveAt:0,transitAt:-1e9,drift:0,ascent:null,fastUntil:0,sinkSpeed:0,siltAt:-1e9};
 const DRIFT=320;
 const clamp01=v=>Math.min(1,Math.max(0,v));
 const easeInOut=v=>v<.5?4*v*v*v:1-(-2*v+2)**3/2;
@@ -840,6 +842,10 @@ function draw(displayDepth=score,descentStart=null){
  // Where the sub rests: below the hull line at the surface, lower on the screen the deeper it is.
  const restX=Math.max(26,w*.14),restY=Math.max(h*(.15+Math.min(displayDepth,7000)/9800),water+h*.14);
  let sub=inDive?{x:restX,y:restY,tilt:0}:null;
+ // The screen row of the ocean floor, and the sub settled on it once it has risen that far.
+ const floorY=inDive?h*.42+(FLOOR-displayDepth)*depthStep(h)/100:Infinity;
+ const aground=sub&&floorAt(restX+14,floorY,w)-9<=sub.y;
+ if(aground)sub.y=floorAt(restX+14,floorY,w)-9;
  const splashes=[];
  // The plunge: hoisted off the stern, dropped, a splash, then a sink and glide to its station while
  // the camera follows it under. Positions below the waterline are kept relative to it (wy).
@@ -961,8 +967,8 @@ function draw(displayDepth=score,descentStart=null){
          }
        }
      }
-     if(depth>=4400)drawVents(g,w,h,t);
-     if(depth>=200){
+     if(depth>=4400)drawVents(g,w,h,t,Math.min(h,floorY));
+     if(depth>=200&&floorY>h*.62+20){
        g.font='15px VT323,monospace';g.fillStyle='#608495';
        g.fillText(depth>=4000?'ABYSSAL ZONE':depth>=1000?'MIDNIGHT ZONE':'TWILIGHT ZONE',Math.min(w*.08,54),h*.62);
      }
@@ -976,11 +982,14 @@ function draw(displayDepth=score,descentStart=null){
      if(depth>=1000)for(let i=0;i<14;i++){const glow=Math.sin(t*(.6+i%4*.2)+i*2.1);if(glow>.55)rect(((i*3301+57)%991)/991*w,((i*1871+(depth*step/100|0))%997)/997*h,2,2,i%3?'#6af0d4':'#9fb6ff')}
      drawMolecules(g,w,0,h,t,depth<1000?5:3,w<=540?1.2:1.8);
      drawOcean(g,w,h,depth,marker,step,t,dive);
+     drawFloor(g,w,h,floorY,t);
+     const silt=(performance.now()-motion.siltAt)/1000;
+     drawSilt(g,w/2,floorY,silt,w);
      const zero=Math.floor(depth/100)*100;
      g.font='15px VT323,monospace';g.textAlign='right';
      for(let i=-5;i<7;i++){
        const value=zero+100*i,y=marker+(value-depth)*step/100;
-       if(value<0||y<65||y>h-60)continue;
+       if(value<0||value>FLOOR||y<65||y>h-60)continue;
        rect(w-12,y,12,1,'#647e94');g.fillStyle='#93a8be';g.fillText(value+' m',w-17,y+3);
      }
      if(descentStart!==null){
@@ -1002,7 +1011,7 @@ function draw(displayDepth=score,descentStart=null){
    // Marine snow drifts slowly and streams upward past the sub as it sinks.
    const swim=motion.drift-(1-easeInOut(transit))*DRIFT;
    const top=surface?water:0,span=surface?h-water:h,rise=inDive&&!surface?displayDepth*depthStep(h)/100+swim:0;
-   if(span>2)for(let i=0;i<115;i++){const x=((i*2333+92)%997)/997*w+Math.sin(t*.3+i)*4,y=top+((((i*2657+59)%991)/991*span-rise*(.4+i%3*.2)-t*(2+i%4))%span+span)%span;rect(x,y,i%5===0?2:1,i%5===0?2:1,i%7===0?'#78bce852':'#468bb52b')}
+   if(span>2)for(let i=0;i<115;i++){const x=((i*2333+92)%997)/997*w+Math.sin(t*.3+i)*4,y=top+((((i*2657+59)%991)/991*span-rise*(.4+i%3*.2)-t*(2+i%4))%span+span)%span;if(y<floorY)rect(x,y,i%5===0?2:1,i%5===0?2:1,i%7===0?'#78bce852':'#468bb52b')}
    if(inDive&&transit<1)drawStreaks(g,w,h,t,Math.sin(Math.PI*transit),1);
    if(inDive&&motion.sinkSpeed>0)drawStreaks(g,w,h,t,motion.sinkSpeed,1);
    if(rising)drawStreaks(g,w,h,t,rising,-1);
@@ -1023,7 +1032,7 @@ function draw(displayDepth=score,descentStart=null){
      // Propeller bubbles, thicker while the sub is moving.
      const busy=(plunging&&p<1)||transit<1||rising>0||(breach!==null&&breach<.62);
      for(let i=0;i<(busy?10:4);i++){const phase=(t*(busy?1.6:.8)+i/(busy?10:4))%1;const bx=sub.x-8-phase*10,by=sub.y+3-phase*(busy?40:16)+Math.sin(phase*8+i)*2;if(!surface||by>water+2)rect(bx,by,2,2,'#a9dcf0'+(phase<.5?'88':'40'))}
-     const y=sub.y+Math.sin(t*1.6)*2;
+     const y=sub.y+(aground?0:Math.sin(t*1.6)*2);
      if(!surface||sub.y>water+12)drawSonar(g,sub.x+30,y+4,t);
      g.save();g.translate(sub.x+14,y+4);g.rotate(sub.tilt);
      rect(-14,-4,28,9,preferences.color);rect(-8,-9,10,5,preferences.color);rect(-19,-2,5,5,preferences.color);rect(3,-2,4,4,'#101d33');
@@ -1114,6 +1123,13 @@ function mountDevTools(mount){mount({
  view:()=>({state,seed,round,deadline,mode,score,answers:answers.length}),
  party:{start:startSolo,control:(name,value)=>soloGame?.control(name,value)??false,status:()=>soloGame?.status()??null},
  play:diveSeed=>{closeSolo();try{localStorage.removeItem(progressKey(diveSeed))}catch{}begin(diveSeed,'Daily')},
+ // The last catch of a perfect dive: six Krillions down already, then the seventh prompt’s Krillion is submitted.
+ floor:async diveSeed=>{
+   closeSolo();
+   begin(diveSeed,'Daily',undefined,{dive:crypto.randomUUID(),score:6000,receipts:[],round:6,readyAt:Date.now(),deadline:Date.now()+25000,answers:Array.from({length:6},(_,i)=>{const [event]=events[selection(events,diveSeed,i,undefined,'Daily')[0]];return {event,prompt:'(skipped)',answer:'',points:1000,status:'valid'}})});
+   const mine=dive,krill=(await loadBank(session[6]))?.find(entry=>entry.points===100);
+   if(krill&&dive===mine&&state==='play')submit(krill.canonical);
+ },
  showResult:d=>{const result=read('daily-'+d,null);if(result){closeSolo();results(result)}return Boolean(result)},
  expire:()=>{if(state==='play'||state==='descending'){dev.frozen=null;deadline=Date.now()}},
  server:()=>api(),

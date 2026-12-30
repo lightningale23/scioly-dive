@@ -355,6 +355,8 @@ body.keyboard .diveScreen.playing .promptCard{animation-name:cardSway,cardFloat}
 .sinkingGuess~.revealStage .catchMark span{animation-delay:var(--land,1.3s),calc(var(--land,1.3s) + .8s)}
 @keyframes markSpin{from{transform:rotate(-540deg) scale(0)}}
 .catchDistance{animation:floaty 1.6s ease-in-out infinite}
+/* On the ocean floor the card sits over clay and rock instead of open water, so it gets a backing to stay readable. */
+.onFloor .revealCard{background:#07101bc4;box-shadow:0 0 0 1px #ffe58833,0 0 30px 14px #07101bc4;border-radius:6px;padding-bottom:14px}
 .sinkingGuess{box-shadow:0 0 18px var(--rarity);border:1px solid var(--rarity)}
 
 /* Results: the report floats over the sea while the sub climbs back up behind it. */

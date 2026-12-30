@@ -79,12 +79,12 @@ export function drawSkyObjects(g,w,water,t,s,compact=false){
 }
 
 // Tiny pink krill that swim in a loose swarm around (cx,cy).
-export function drawKrill(g,cx,cy,t,count,spread,u=2){
+export function drawKrill(g,cx,cy,t,count,spread,u=2,[body,legs]=['#ff8fb0','#ffd0de']){
  for(let i=0;i<count;i++){
    const a=t*(.35+i%3*.07)+i*2.4,x=cx+Math.cos(a)*spread*(.5+(i*37%10)/20),y=cy+Math.sin(a*1.3+i)*spread*.35;
    const facing=-Math.sin(a)>0;
-   g.fillStyle='#ff8fb0';
+   g.fillStyle=body;
    for(const [dx,dy] of [[0,0],[1,0],[2,0],[3,-1]])g.fillRect(Math.round(x+(facing?dx:-dx)*u),Math.round(y+dy*u),u,u);
-   g.fillStyle='#ffd0de';g.fillRect(Math.round(x+(facing?-1:1)*u),Math.round(y+u),u,u);
+   g.fillStyle=legs;g.fillRect(Math.round(x+(facing?-1:1)*u),Math.round(y+u),u,u);
  }
 }

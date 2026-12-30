@@ -121,12 +121,13 @@ export function drawStreaks(g,w,h,t,strength,dir=1){
  g.restore();
 }
 
-// Bubble columns rising from hydrothermal vents along the shelves, in the abyss.
-export function drawVents(g,w,h,t){
+// Bubble columns rising from hydrothermal vents along the shelves, in the abyss. from: the row they rise from,
+// the bottom of the screen until the ocean floor comes into view.
+export function drawVents(g,w,h,t,from=h){
  for(let v=0;v<4;v++){
    const x=v%2?w-w*(.06+.05*v):w*(.06+.05*v);
    for(let i=0;i<9;i++){
-     const phase=frac(t*.25+i/9+v*.13),y=h-phase*h*.85;
+     const phase=frac(t*.25+i/9+v*.13),y=from-phase*h*.85;
      drawBubble(g,x+Math.sin(phase*14+i)*5,y,1+(i%3)+phase*3,.5*(1-phase));
    }
  }

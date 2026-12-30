@@ -5,7 +5,8 @@ import {icons,makeGrid,GRID} from './ocean-icons.js';
 // the picture shown gets rarer with depth: everyday ones first, rarer concepts further down.
 
 const [W,H]=GRID;
-const FIRST=140,GAP=160,DEEPEST=7300;
+// The last one hangs clear of the ocean floor at 7,000 m (sea-floor.js).
+const FIRST=140,GAP=160,DEEPEST=6900;
 // The level of picture that belongs at a depth. Most dives end between 1,000 and 2,500 m.
 export const levelAt=m=>m<900?0:m<1900?1:2;
 
