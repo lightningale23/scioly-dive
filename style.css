@@ -484,7 +484,12 @@ body.calm .diveScreen.playing .promptCard{animation:cardDive 3s both}body.calm.k
 @keyframes flaskSwell{from{transform:scale(.99,1.01)}to{transform:scale(1.03,.985)}}
 @keyframes flaskRattle{0%{transform:translate(-3px,0) rotate(-3deg)}50%{transform:translate(3px,-2px) rotate(3deg)}100%{transform:translate(-2px,-1px) rotate(-2deg)}}
 .partySay{margin:0;text-align:center;font-size:21px;line-height:1.15;color:#d5e2f1;overflow-wrap:anywhere}
-.newPrompt{display:block;font-weight:400;letter-spacing:.14em;color:#ffe588}.count{display:block;font-size:54px;line-height:.95;color:#ffe588}body.keyboard .count{font-size:34px}
+.newPrompt{display:block;font-weight:400;letter-spacing:.14em;color:#ffe588}
+/* Until the prompt lands, the answer box and the first player's glow stay dim. */
+.partyGame .inputMeter{transition:opacity .15s}.partyGame.waiting .inputMeter{opacity:.4}.partyGame.waiting .seat.turn{box-shadow:none}
+/* A falling prompt is a solid card, over the players; on a wide table it melts into the table once it lands. */
+.middle.falling{z-index:970!important}.partyGame .middle.falling .promptCard{background:#111e31;box-shadow:0 0 0 3px #ffe588,0 18px 30px #020812cc}
+.partyGame .wide .middle.falling .promptCard{box-shadow:0 0 0 12px #111e31,0 0 0 15px #ffe588,0 30px 34px 6px #020812cc}
 .partyGame[data-stage=idle] .flask{opacity:.35}
 .partySay small{display:block;font-size:17px;color:#a8bad2}
 .seat .said,.seat .typing{position:absolute;top:calc(100% + 5px);left:50%;transform:translateX(-50%);max-width:150px;padding:0 7px;background:#08101de0;font-size:18px;line-height:20px;white-space:pre;overflow:hidden;text-overflow:ellipsis;color:var(--ink)}.seat .said:empty,.seat .typing[hidden],.seat:has(.typing:not([hidden])) .said{display:none}

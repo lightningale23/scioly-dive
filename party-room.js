@@ -14,8 +14,8 @@ export const LAG = 1200;            // extra time on each turn's minimum, since 
 export const BREAK = 2000;          // pause after a pop, before the next prompt
 export const PROMPT_TIME = 60000;    // a prompt nobody pops on ends with the first answer after this long
 export const AGAIN = 1500;           // the shorter pause when the same prompt goes on
-export const SWITCH = 3000;          // pause to read every new prompt before play goes on
-export const FIRST = 4000;          // time to read the first prompt
+export const SWITCH = 2000;          // a new prompt falls for this long; play and the timer begin when it lands
+export const FIRST = 3000;           // the first prompt gets longer, since pages in the lobby poll less often
 export const MAX_PLAYERS = 10;
 export const PUBLIC_WAIT = 20000;   // a public room starts this long after its second player joins
 export const LOBBY_AWAY = 300000;   // no word for this long: dropped from the lobby (long enough to send a link)
@@ -310,7 +310,7 @@ export function view(room, id, now, draft) {
       age: (room.hold ? room.hold.at : now) - room.litAt, ready: playing ? safeFor(room) : null, checking: Boolean(room.hold), winner: room.winner ?? null, answered: room.used.length,
       lap: room.lap?.length ?? null,
       draft: playing && !room.pop && draft?.turn === room.turn ? {text: draft.text, at: draft.at} : null,
-      pop: room.pop && {id: room.pop.id, out: room.pop.out, away: room.pop.away, examples: room.pop.examples, done: room.pop.done, answered: room.pop.answered, round: room.round},
+      pop: room.pop && {id: room.pop.id, out: room.pop.out, away: room.pop.away, examples: room.pop.examples, done: room.pop.done, answered: room.pop.answered, round: room.round, left: Math.max(0, room.pop.until - now)},
     }),
   };
 }

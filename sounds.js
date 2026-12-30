@@ -118,6 +118,8 @@ export const sounds = {
   },
   // Nothing else sounds like this one: two bright bells and a knock, as the flask reaches you.
   turn: ({bar, glass, tone}) => { tone(0, 196, .1, .16); bar(0, STEPS[3], .2, .2); glass(.09, STEPS[4], .13, .42); },
+  // A new prompt lands on the table: from here on it can be answered.
+  thud: ({tone, hiss}) => { tone(0, 140, .2, .3, {to: 52}); hiss(0, 900, .14, .12, {to: 300, attack: .003}); },
   pass: ({hiss}) => hiss(0, 700, .22, .2, {to: 1500, q: 1.4, attack: .07}),
   // Acid dripping into the flask. `heat` is 0 when a turn begins and 1 at its hottest; once the flask can break, every
   // drip fizzes too.

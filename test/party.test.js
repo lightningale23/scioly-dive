@@ -76,6 +76,7 @@ test('a prompt nobody pops on changes with the first answer after its time is up
   party.accept(room, free(room), end + 500); party.advance(room, end + 500, DAY, half);
   assert.equal(room.round, 2); assert.notEqual(room.prompt, prompt);
   assert.equal(room.litAt, end + 500 + party.SWITCH); // time to read it
+  assert.equal(room.fuseEnd, room.litAt + 20000); // and the timer waits for it to land
 });
 
 test('an answer or a leaver can end the last lap', () => {

@@ -15,7 +15,7 @@ export const soundBoard=[
  ['Results',['ribbon','bronze','silver','gold'].map(metal=>[metal.toUpperCase(),'medal',{metal}])],
  ['Both',[['CHECKING','ping'],['NOT ACCEPTED','no'],['DID YOU MEAN','hint'],['BUTTON','tap'],['SOUND ON','on']]],
  ['Party: an answer',tiers.map(([label,points])=>[label,'catch',{points}])],
- ['Party',[['YOUR TURN','turn'],['FLASK MOVES','pass'],['ACID, CALM','acid',{heat:0}],['ACID, HOT','acid',{heat:.65}],['ACID, CRITICAL','acid',{heat:.9,critical:true}],['NEW FLASK','refill'],['POP (THEM)','pop',{volume:.6}],['POP (YOU)','pop',{loss:'heart'}],['POP (OUT)','pop',{loss:'out'}],['HEART','heart'],['WIN','win'],['GAME OVER','end'],['CHAT','chat'],['JOINS','join'],['LEAVES','leave']]],
+ ['Party',[['YOUR TURN','turn'],['PROMPT LANDS','thud'],['FLASK MOVES','pass'],['ACID, CALM','acid',{heat:0}],['ACID, HOT','acid',{heat:.65}],['ACID, CRITICAL','acid',{heat:.9,critical:true}],['NEW FLASK','refill'],['POP (THEM)','pop',{volume:.6}],['POP (YOU)','pop',{loss:'heart'}],['POP (OUT)','pop',{loss:'out'}],['HEART','heart'],['WIN','win'],['GAME OVER','end'],['CHAT','chat'],['JOINS','join'],['LEAVES','leave']]],
 ];
 export function mountDevTools(hooks){
   const {day,dev,loadBank,tierNames,tierColors,selection,events,dailyStart,playDay,judgeUrl,curveMarkup,bearings,guestApi,build}=hooks;
