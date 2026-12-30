@@ -7,6 +7,7 @@ import {drawDeepObjects,drawSkyObjects,drawKrill} from './scene-art.js';
 import {drawDrifters,drawBoatTelescope,drawBuoy,drawKelp,drawCrystal,drawMolecules,drawSonar,drawSplash,splashWave,drawBubble,drawUnderLight,drawStreaks,drawVents} from './scene-fx.js';
 import {tally,standing,curveMarkup} from './score-curve.js';
 import {mountParty} from './party.js';
+import {playSound,stepOf,wakeSound} from './sounds.js';
 import {fxOn,setFx,burst,bubbles,floatText,flash,rain,shake,startAmbient,setWaterline} from './fx.js';
 
 // Initialize Vercel Web Analytics
@@ -56,7 +57,10 @@ function saveProgress(timing){
  const stored=answers.map(({bank,...entry})=>document.documentElement.hasAttribute('data-static-game')?entry:{...entry,bank});
  save('progress-'+seed,{dive,score,round,receipts,answers:stored,...timing});
 }
-const preferences=read('settings',{sound:false,scan:true,color:'#4de3ff'});
+const preferences=read('settings',{scan:true,color:'#4de3ff'});
+// Sound is on by default since 2026-12-30. Every visit used to save the old default (off), so a saved "off"
+// from before then says nothing about what the player wants: it is turned on once, and later choices are kept.
+if(!preferences.soundOn){preferences.sound=true;preferences.soundOn=true}
 let seed, firstEvent, dive, receipts, profile, timer, round=0, score=0, answers=[], session=[], mode='', state='home', deadline=0;
 const chip=(url,label)=>'<a class="chip" href="'+sitePath(url)+'">'+label+'</a>';
 const button=(label,action,cls='small')=>'<button class="'+cls+'" data-action="'+action+'">'+label+'</button>';
@@ -98,7 +102,7 @@ async function api(body){
 }
 
 const packScenes=['🌿','🪐','⚡','💧','💎'];
-const partyHooks=()=>({app,draw,read,save,tone,escapeText,tierNames,tierColors,eventEmoji,chip,link:new URL('buffer-party',siteRoot).href});
+const partyHooks=()=>({app,draw,read,save,sound,escapeText,tierNames,tierColors,eventEmoji,chip,link:new URL('buffer-party',siteRoot).href});
 function home(){
  state='home';
  document.body.classList.toggle('surface',route==='/'||endless);
@@ -226,10 +230,11 @@ function play(resumed){
    if(state==='descending'){
      if(now<readyAt){
        const seconds=Math.ceil((readyAt-now)/1000);
-       if(notice.dataset.seconds!==String(seconds)){notice.dataset.seconds=seconds;notice.innerHTML='Descending · the clock starts in <b>'+seconds+'</b>'}
+       if(notice.dataset.seconds!==String(seconds)){notice.dataset.seconds=seconds;sound('count',{left:seconds});notice.innerHTML='Descending · the clock starts in <b>'+seconds+'</b>'}
        return;
      }
      state='play';app.querySelector('form').hidden=false;
+     sound('go');
      if(early){notice.textContent='';app.querySelector('form').classList.remove('waiting');app.querySelector('.diveSubmit').disabled=false}
      else{notice.hidden=true;app.querySelector('input').focus()}
      draw();
@@ -243,7 +248,10 @@ function play(resumed){
      screen.querySelector('.timeWarning').textContent='Five seconds left';
    }
    const seconds=String(Math.ceil(left/1000));
-   if(clock.textContent!==seconds)clock.textContent=seconds;
+   if(clock.textContent!==seconds){
+     clock.textContent=seconds;
+     if(left&&left<=5000&&state==='play')sound('urgent',{left:Number(seconds)});
+   }
    clock.style.setProperty('--remaining',left/250+'%');
    fill.style.width=left/250+'%';
    if(!left && state!=='skipping')submit('');
@@ -254,8 +262,9 @@ function play(resumed){
  // are painted from motion's clock by the ambient loop at full frame rate (see draw()).
  if(arrival&&!resumed){
    const start=performance.now();
-   if(round===0)motion.diveAt=start;
-   else{motion.drift+=DRIFT;motion.transitAt=start}
+   // The sub hits the water 0.6 s in (p=.2 in draw()).
+   if(round===0){motion.diveAt=start;sound('splash',{delay:.6})}
+   else{motion.drift+=DRIFT;motion.transitAt=start;sound('swim')}
    motion.fastUntil=start+arrival+200;
    // Bubbles stream off the prompt card while it sinks into place.
    const card=app.querySelector('.promptCard'),thisDive=dive,thisRound=round;
@@ -290,6 +299,7 @@ async function submit(answer){
  if(answer)tried.add(key);
  const pausedAt=Date.now(),screen=app.querySelector('.diveScreen');
  if(paused)screen.classList.add('clockPaused');
+ if(answer)sound('ping');
  input.readOnly=true;
  form.querySelector('[type=submit]').disabled=true;
  feedback.className='guessFeedback';
@@ -317,6 +327,7 @@ async function submit(answer){
    if(Date.now()>=deadline){submit('');return;}
    input.readOnly=false;
    form.querySelector('[type=submit]').disabled=false;
+   sound(verdict.suggestion?'hint':'no');
    if(verdict.suggestion){
      feedback.innerHTML='<s>'+escapeText(answer)+'</s> → <strong>'+escapeText(verdict.suggestion)+'</strong><small>submit again to confirm · or edit</small>';
      input.value=verdict.suggestion;
@@ -336,7 +347,7 @@ async function submit(answer){
  receipts.push(verdict.receipt);
  answers.push({bank:question.bank??verdict.bank,event:question.event,prompt:question.prompt,answer,points:meters,label:verdict.canonical||answer||undefined,judged:verdict.judged||undefined,status:verdict.status});
  saveProgress({});
- tone(meters>0?500:190);
+ sound(meters?'plip':!answer&&Date.now()>=deadline?'timeup':'skip');
  const outcome=meters?tierNames[verdict.points]:verdict.status==='unverified'?'Could not verify':answer?'Not accepted':Date.now()>=deadline?'Time’s up':'Round skipped';
  const examples=verdict.examples.map(escapeText).join(' · ');
  // The sink takes longer the farther it goes (about 2 s for 100 m, 4.2 s for 1,000 m), so the event
@@ -365,6 +376,9 @@ async function submit(answer){
  // answer is the tier it earned. Lines stay up briefly after the descent, until the answer fades.
  const began=performance.now(), previous=score-meters, completedRound=round;
  const guess=app.querySelector('.sinkingGuess'), canvas=document.querySelector('#scene');
+ // Each tier line passed on the way down plays the next step of the scale; the landing plays the last.
+ let passed=0;
+ const lines=[100,300,600,850,1000].filter(line=>line<meters);
  const calm=()=>{motion.sinkSpeed=0;canvas.style.transform=''};
  function descendFrame(now){
    if(state!=='reveal'||dive!==activeDive||round!==completedRound){calm();return}
@@ -372,6 +386,8 @@ async function submit(answer){
    const [eased,speed]=plummet(progress);
    const depth=Math.round(previous+meters*eased);
    app.querySelector('.gauge b').textContent=depth.toLocaleString()+' m';
+   const crossed=lines.filter(line=>meters*eased>=line).length;
+   if(crossed>passed){passed=crossed;if(progress<1)sound('line',{step:stepOf(lines[crossed-1]/10)})}
    flutter(guess,elapsed,progress,speed,meters);
    // Turbulence: the sea judders around the answer at full speed, and once more as it lands.
    motion.sinkSpeed=progress<1?speed:0;
@@ -388,12 +404,17 @@ async function submit(answer){
    app.querySelector('.gauge').classList.add('rolling');
    requestAnimationFrame(descendFrame);
  }
- else draw();
+ else{
+   draw();
+   // Without the sink (reduced motion), the whole climb plays at once.
+   if(meters)sound('catch',{points:verdict.points,delay:.12});
+ }
  // The catch lands: confetti in the tier's colors, more and wilder the rarer it is.
  const pts=verdict.points;
  setTimeout(()=>{
    if(state!=='reveal'||dive!==activeDive||round!==completedRound)return;
    app.querySelector('.gauge')?.classList.remove('rolling');
+   if(meters&&!stillScene.matches)sound('land',{points:verdict.points});
    const mark=app.querySelector('.catchMark')?.getBoundingClientRect();
    if(!mark)return;
    const x=mark.left+mark.width/2,y=mark.top+mark.height/2,color=tierColors[pts]||tierColors[0];
@@ -531,6 +552,7 @@ function results(result,sent){
  showCurve(result,sent);
  // The sub climbs back up behind the report and breaks the surface near the boat (see draw()).
  startAscent(result.score);
+ setTimeout(()=>{if(state==='results'&&app.querySelector('.medal'))sound('medal',{metal:medalFor(points)[0]})},fxOn()?1500:200);
  if(fxOn()){
    // The score counts up, then the medal throws confetti.
    const number=app.querySelector('.scoreLine h1').firstChild,began=performance.now();
@@ -560,10 +582,9 @@ function results(result,sent){
  };
  draw();
 }
-function tone(frequency){
- if(!preferences.sound)return;
- try{const context=new AudioContext(), osc=context.createOscillator(),gain=context.createGain();osc.frequency.value=frequency;gain.gain.value=.06;osc.connect(gain);gain.connect(context.destination);osc.start();osc.stop(context.currentTime+.13);osc.onended=()=>context.close()}catch{}
-}
+// Plays one of the sounds in sounds.js, unless sound is off.
+function sound(name,options){if(preferences.sound)playSound(name,options)}
+wakeSound(()=>preferences.sound);
 
 function panel(name){
  document.querySelectorAll('header [aria-expanded]').forEach(control=>control.setAttribute('aria-expanded',String(control.dataset.panel===name)));
@@ -642,7 +663,8 @@ document.addEventListener('click',e=>{
  if(!control)return;
  if(control.dataset.panel)panel(control.dataset.panel);
  if(control.dataset.color){preferences.color=control.dataset.color;updatePrefs();panel('wardrobe')}
- if(control.id==='sound'){preferences.sound=!preferences.sound;updatePrefs();tone(480)}
+ if(control.id==='sound'){preferences.sound=!preferences.sound;updatePrefs();sound('on')}
+ else if(!control.matches('[data-action=start],[data-action=next],[data-action=skip],[data-dev^=sound],[type=submit]'))sound('tap');
  const action=control.dataset.action;
  if(!action)return;
  if(action==='log')panel('log');
@@ -665,7 +687,7 @@ dialog.addEventListener('close',()=>{
  dialog.remove();
  document.querySelectorAll('header [aria-expanded]').forEach(control=>control.setAttribute('aria-expanded','false'));
 });
-dialog.addEventListener('change',e=>{if(e.target.dataset.pref){preferences[e.target.dataset.pref]=e.target.checked;updatePrefs()}});
+dialog.addEventListener('change',e=>{if(e.target.dataset.pref){preferences[e.target.dataset.pref]=e.target.checked;updatePrefs();sound(e.target.dataset.pref==='sound'?'on':'tap')}});
 dialog.addEventListener('click',e=>{if(e.target===dialog)dialog.close()});
 
 // The sun and the pixel clouds are painted once per viewport size into offscreen layers instead of
@@ -752,6 +774,7 @@ function startAscent(from){
 }
 // The sub breaks the surface off the boat's bow, left of the report: a splash of confetti, and the depth readout says so.
 function surfaced(x,y){
+ sound('surface');
  bubbles(x,y,14,30);
 }
 
@@ -1050,6 +1073,7 @@ function mountDevTools(mount){mount({
  showResult:d=>{const result=read('daily-'+d,null);if(result){closeSolo();results(result)}return Boolean(result)},
  expire:()=>{if(state==='play'||state==='descending'){dev.frozen=null;deadline=Date.now()}},
  server:()=>api(),
+ sound:(name,options)=>playSound(name,options),
  resetCode:()=>devPost({action:'dev-reset-code'}).then(response=>response.ok?response.json():Promise.reject(new Error('HTTP '+response.status))),
  scores:day=>devPost({action:'spread',day}).then(response=>response.ok?response.json():Promise.reject(new Error('HTTP '+response.status))),
  partyBans:lift=>devPost({action:'dev-bans',lift}).then(response=>response.ok?response.json():Promise.reject(new Error('HTTP '+response.status))),

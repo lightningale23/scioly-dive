@@ -7,6 +7,16 @@ const esc=value=>String(value).replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;'
 
 const FIRST_DAY=20784; // The first Daily (Nov 27, 2026).
 
+// The buttons under Sounds: label, name in sounds.js, options.
+const tiers=[['PLANKTON',10],['SCHOOLER',30],['RARE',60],['DEEP CUT',85],['KRILLION',100]];
+export const soundBoard=[
+ ['Dive',[['3','count',{left:3}],['1','count',{left:1}],['GO','go'],['SPLASH','splash'],['NEXT EVENT','swim'],['LAST SECONDS','urgent',{left:3}],['TIME’S UP','timeup'],['SKIP','skip'],['ANSWER DROPS','plip'],['SURFACE','surface']]],
+ ['Dive: the landing',tiers.map(([label,points])=>[label,'land',{points}])],
+ ['Results',['ribbon','bronze','silver','gold'].map(metal=>[metal.toUpperCase(),'medal',{metal}])],
+ ['Both',[['CHECKING','ping'],['NOT ACCEPTED','no'],['DID YOU MEAN','hint'],['BUTTON','tap'],['SOUND ON','on']]],
+ ['Party: an answer',tiers.map(([label,points])=>[label,'catch',{points}])],
+ ['Party',[['YOUR TURN','turn'],['FLASK MOVES','pass'],['ACID, CALM','acid',{heat:0}],['ACID, HOT','acid',{heat:.65}],['ACID, CRITICAL','acid',{heat:.9,critical:true}],['NEW FLASK','refill'],['POP (THEM)','pop',{volume:.6}],['POP (YOU)','pop',{loss:'heart'}],['POP (OUT)','pop',{loss:'out'}],['HEART','heart'],['WIN','win'],['GAME OVER','end'],['CHAT','chat'],['JOINS','join'],['LEAVES','leave']]],
+];
 export function mountDevTools(hooks){
   const {day,dev,loadBank,tierNames,tierColors,selection,events,dailyStart,playDay,judgeUrl,curveMarkup,bearings,guestApi,build}=hooks;
   const dateOf=d=>new Date(playDay(d)*86400000).toISOString().slice(0,10);
@@ -69,6 +79,10 @@ export function mountDevTools(hooks){
         <p data-dev-party>${partyStatus()}</p>
         <label><input type="checkbox" data-dev="party-freeze" ${hooks.party.status()?.frozen?'checked':''}> Freeze the flask</label>
         <div class="devRow">${[['mine','GIVE ME THE FLASK'],['unstable','MAKE UNSTABLE'],['critical','MAKE CRITICAL'],['pop','POP NOW'],['heart','+1 HEART'],['win','WIN NOW']].map(([name,label])=>`<button type="button" data-dev="party-${name}">${label}</button>`).join('')}</div>
+      </section>
+      <section><h3>Sounds</h3>
+        <p>Every sound in the game. These play here even while sound is off in Settings.</p>
+        ${soundBoard.map(([group,list])=>`<p>${group}</p><div class="devRow">${list.map(([label,name,options])=>`<button type="button" data-dev="sound" data-sound="${esc(JSON.stringify([name,options??{}]))}">${label}</button>`).join('')}</div>`).join('')}
       </section>
       <section><h3>Clock</h3>
         <label><input type="checkbox" data-dev="freeze" ${dev.frozen!=null?'checked':''}> Freeze the round clock</label>
@@ -232,6 +246,7 @@ export function mountDevTools(hooks){
       scoresDay=action==='scores-today'?day:Math.min(day,Math.max(FIRST_DAY,scoresDay+(action==='scores-next'?1:-1)));
       loadScores();return;
     }
+    if(action==='sound'){hooks.sound(...JSON.parse(e.target.closest('button').dataset.sound));return}
     if(action==='party'){
       await hooks.party.start({bots,skill});
       // A wide window shows the game beside the tools; on a phone they would cover it.

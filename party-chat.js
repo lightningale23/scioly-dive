@@ -5,7 +5,7 @@ const SHOWN_FOR = 7000;
 // The server's limit on one player's messages (say in party-room.js), checked here first so the answer is instant.
 const LIMIT = 4, LIMIT_FOR = 8000;
 
-export function partyChat({send, toAnswer}) {
+export function partyChat({send, toAnswer, heard}) {
   const element = document.createElement('section');
   element.className = 'partyChat';
   element.setAttribute('aria-label', 'Room chat');
@@ -103,6 +103,7 @@ export function partyChat({send, toAnswer}) {
       you = me; name = called;
       const first = !messages.length, fresh = list.filter(message => message.id > (messages.at(-1)?.id ?? 0));
       if (!fresh.length) return;
+      if (!(first && fresh.length > 1) && fresh.some(message => message.from !== me && !muted.has(message.from))) heard();
       messages = [...messages, ...fresh.map(message => ({...message, at: (message.from === me && waiting.shift()?.at) || performance.now() - (first && fresh.length > 1 ? SHOWN_FOR : 0)}))].slice(-60);
       draw();
     },
