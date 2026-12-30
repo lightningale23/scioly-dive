@@ -79,7 +79,7 @@ export const sounds = {
   ping: ({tone}) => tone(0, 1180, .22, .055, {attack: .006}),
   no: ({tone}) => { tone(0, 233, .1, .2, {type: 'triangle'}); tone(.1, 175, .16, .22, {type: 'triangle'}); },
   hint: ({bar}) => { bar(0, STEPS[2], .13, .14); bar(.1, STEPS[2] * 1.335, .15, .26); },
-  // 3, 2, 1: the same note each time (the owner's request). Nothing else should start along with one.
+  // 3, 2, 1: the same note each time (the owner's request).
   count: ({bar}) => bar(0, STEPS[0], .13, .16),
 
   // ---- The dive ----

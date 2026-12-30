@@ -262,9 +262,9 @@ function play(resumed){
  // are painted from motion's clock by the ambient loop at full frame rate (see draw()).
  if(arrival&&!resumed){
    const start=performance.now();
-   // The sub hits the water 0.6 s in (p=.2 in draw()). The swim waits too, so the countdown's 3 is heard alone.
+   // The sub hits the water 0.6 s in (p=.2 in draw()).
    if(round===0){motion.diveAt=start;sound('splash',{delay:.6})}
-   else{motion.drift+=DRIFT;motion.transitAt=start;sound('swim',{delay:.35})}
+   else{motion.drift+=DRIFT;motion.transitAt=start;sound('swim')}
    motion.fastUntil=start+arrival+200;
    // Bubbles stream off the prompt card while it sinks into place.
    const card=app.querySelector('.promptCard'),thisDive=dive,thisRound=round;
