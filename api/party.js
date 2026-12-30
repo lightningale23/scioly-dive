@@ -186,6 +186,7 @@ async function answer(code, key, {answer, turn}) {
     });
     if (!paused || paused.status === 'late') return paused;
     held = true;
+    spend('commands', 10); // what judge.js stores for one check: usage counts and which models are resting
     try {
       verdict = await Promise.race([judgeAnswer(prompt, typed), new Promise((_, fail) => setTimeout(() => fail(new Error('slow')), HOLD - 1500).unref?.())]);
       if (verdict != null) await data('SET', cacheKey, verdict, 'NX');
@@ -252,6 +253,7 @@ export default async function handler(req, res) {
     if (['create', 'join', 'quick'].includes(action)) {
       // Generous, since a whole school can share one address.
       if (!await under('party-tries:' + address, 80, 600)) return reply(429, {error: 'Too many tries. Wait a few minutes.'});
+      spend('commands'); // banLeft's own read
       const network = networkOf(req), left = await banLeft(network);
       if (left) { const hours = Math.ceil(left / 3600000); return reply(403, {error: `Someone on your network used a slur, so it’s banned from Buffer Party for ${hours > 1 ? hours + ' more hours' : 'up to an hour more'}. The Daily still works.`}); }
       if (hasSlur(typedName, true)) {
