@@ -104,18 +104,18 @@ test('the last player with a heart wins, and the room can play again', () => {
   assert(party.start(room, room.popAt, DAY, half));
 });
 
-test('300 points earn a heart, up to four or one more than the start', () => {
+test('450 points earn a heart, up to four or one more than the start', () => {
   const room = game(['Ada', 'Bo'], {hearts: 3}), [ada] = room.players;
-  ada.meter = 290; room.holder = ada.id;
+  ada.meter = 440; room.holder = ada.id;
   party.accept(room, {canonical: 'x', points: 60}, 5000);
   assert.deepEqual([ada.hearts, ada.meter, room.last.heart], [4, 50, true]);
-  ada.meter = 290; room.holder = ada.id;
+  ada.meter = 440; room.holder = ada.id;
   party.accept(room, {canonical: 'y', points: 60}, 5000);
-  assert.deepEqual([ada.hearts, ada.meter, room.last.heart], [4, 300, false]);
+  assert.deepEqual([ada.hearts, ada.meter, room.last.heart], [4, 450, false]);
   // Rooms start with four hearts, and a fifth can be earned.
   const usual = game(['Bo', 'Cy'], {}), [first] = usual.players;
   assert.equal(first.hearts, 4);
-  first.meter = 290; usual.holder = first.id;
+  first.meter = 440; usual.holder = first.id;
   party.accept(usual, {canonical: 'x', points: 60}, 5000);
   assert.equal(first.hearts, 5);
 });
@@ -125,8 +125,8 @@ test('each answer adds a section to the meter, and a heart uses up the oldest', 
   const say = (points, i) => { room.holder = ada.id; party.accept(room, {canonical: 'a' + i, points}, 5000); };
   [10, 30, 60, 85, 100].forEach(say);
   assert.deepEqual(party.view(room, 1, 5000).players[0].bar, [[10, 10], [30, 30], [60, 60], [85, 85], [100, 100]]);
-  [100, 100, 85, 85].forEach((points, i) => say(points, 'b' + i)); // 655 in all: two hearts and 55 left
-  assert.deepEqual([ada.hearts, ada.meter, ada.bar], [4, 55, [[85, 55]]]);
+  [100, 100, 85, 85].forEach((points, i) => say(points, 'b' + i)); // 655 in all: one heart and 205 left
+  assert.deepEqual([ada.hearts, ada.meter, ada.bar], [3, 205, [[100, 35], [85, 85], [85, 85]]]);
 });
 
 test('an AI check stops the timer, and one that never returns lets it run again', () => {
