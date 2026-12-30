@@ -9,12 +9,17 @@ import {randomInt} from 'node:crypto';
 import {matchAnswer} from '../matching.js';
 import {isClosedList} from '../catalog-data/closed-lists.js';
 import {partyOpen} from '../features.js';
-import {data, hash, swap, today} from '../dive-storage.js';
+import * as storage from '../dive-storage.js';
+import {pausedNow, settle, spend} from '../party-budget.js';
 import {judgeAnswer, judgeConfigured, judgmentKey, ruling} from '../judge.js';
 import {banLeft, banNetwork, hasSlur, networkOf} from '../party-slurs.js';
 import {maskContacts, maskName, maskWords} from '../party-words.js';
 import {accept, advance, bankFor, canAnswer, cleanDraft, cleanName, cleanSettings, isBanned, isUsed, join, kick, leave, newRoom, outBy, pause, release, say, start, toLobby, view, HOLD} from '../party-room.js';
 
+const {hash, today} = storage;
+// Everything stored here counts toward the day's budget (party-budget.js). Upstash bills a swap as three commands.
+const data = (...args) => { spend('commands'); return storage.data(...args); };
+const swap = (...args) => { spend('commands', 3); return storage.swap(...args); };
 const READ_FOR = 500, READ_WAITING = 1000, CHATTING = 20000, READ_CHATTING = 200, IDLE = 1800, LIST_FOR = 300000, SEEN_EVERY = 20000, AI_PER_TURN = 2;
 const dailyRooms = Number(process.env.PARTY_DAILY_ROOMS || 40), judgeLimit = Number(process.env.PARTY_JUDGE_LIMIT || 120);
 const LETTERS = 'BCDFGHJKLMNPQRSTVWXZ'; // no vowels, so a code never spells a word
@@ -125,6 +130,7 @@ async function under(key, limit, seconds) {
   if (count === 1) await data('EXPIRE', key, seconds);
   return count <= limit;
 }
+const RESTING = 'Buffer Party has used up today’s playing time. It opens again at midnight Pacific time. The Daily still works.';
 class Refusal extends Error { constructor(code, message) { super(message); this.code = code; } }
 
 async function create(open, body, key) {
@@ -226,6 +232,13 @@ export default async function handler(req, res) {
     const typedName = body.name;
     if (body.name) body.name = maskName(cleanName(body.name));
     const {action} = body, code = String(body.code ?? '').toUpperCase();
+    // Past the day's budget only games already going play on, and past its end not even those.
+    spend('calls');
+    await settle();
+    const paused = pausedNow();
+    if (paused && action === 'list') return reply(200, {rooms: [], resting: RESTING});
+    if (paused === 2 && action === 'state') return reply(200, {gone: true, by: 'limit'});
+    if (paused === 2 || paused && ['create', 'join', 'quick', 'start', 'again'].includes(action)) throw new Refusal(429, RESTING);
     if (action === 'list') {
       if (Date.now() - listed.at > 5000) listed = {rooms: (await readList()).rooms, at: Date.now()};
       return reply(200, {rooms: shownList()});
@@ -264,6 +277,7 @@ export default async function handler(req, res) {
       let {room, draft} = await glance(code), me = mine(room);
       // Someone who joined on another server isn't in an older copy: look again before calling them gone.
       if (!me) { ({room, draft} = await load(code)); remember(code, room, draft); me = mine(room); }
+      if (paused && me && room.phase === 'lobby') return reply(200, {gone: true, by: 'limit'});
       const now = Date.now();
       if (me) hear(code, key, now);
       // Most polls only read. One saves when something is due, or to say this player is still here.

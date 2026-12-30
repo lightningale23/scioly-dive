@@ -372,3 +372,29 @@ test('one save says everyone polling is still here, and a new player is never ca
   await send(d, {action: 'join', code, name: 'Di', buddy: 2});
   assert.equal((await ask(d)).players?.length, 4);
 });
+
+test('the daily budget stops new games first, then everything, and only until the next day', async t => {
+  const {spend, pausedNow, settle, partyUsage} = await import('../party-budget.js');
+  // Its own day, so the other tests' rooms are unaffected.
+  t.mock.timers.enable({apis: ['Date'], now: Date.now() + 5 * 86400000});
+  const {code} = await call(31, {action: 'create', name: 'Ada'});
+  await call(32, {action: 'join', code, name: 'Bo'});
+  const lobby = await call(33, {action: 'create', name: 'Cy'});
+  assert.equal((await call(31, {action: 'start', code})).phase, 'play');
+  t.mock.timers.tick(61000);
+  await settle();
+  const {commands, soft} = await partyUsage();
+  assert(commands > 10, 'counted ' + commands);
+  spend('commands', soft.commands - commands);
+  assert.equal(pausedNow(), 1);
+  assert.equal((await call(34, {action: 'create', name: 'Di'})).code, 429);
+  assert.match((await call(34, {action: 'list'})).resting, /midnight/);
+  assert.equal((await call(33, {action: 'state', code: lobby.code})).by, 'limit');
+  assert((await call(31, {action: 'state', code})).players); // a game that is going plays on
+  spend('calls', soft.calls * 2);
+  assert.equal(pausedNow(), 2);
+  assert.equal((await call(31, {action: 'state', code})).by, 'limit');
+  t.mock.timers.tick(86400000);
+  assert.equal(pausedNow(), 0);
+  assert.equal((await call(34, {action: 'create', name: 'Di'})).code.length, 4);
+});

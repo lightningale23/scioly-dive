@@ -127,7 +127,7 @@ export function mountParty({app, draw, read, save, sound, escapeText, tierNames,
     code = null; room = null; keep();
     if (by) {
       history.replaceState(null, '', location.pathname);
-      return landing(by === 'slur' ? 'You used a slur, so your network is banned from Buffer Party for 24 hours.' : by === 'ban' ? `The host banned you from room ${old}.` : `The host kicked you out of room ${old}. You can join again with its code.`);
+      return landing(by === 'limit' ? 'Buffer Party has used up today’s playing time, so this room closed. It opens again at midnight Pacific time. The Daily still works.' : by === 'slur' ? 'You used a slur, so your network is banned from Buffer Party for 24 hours.' : by === 'ban' ? `The host banned you from room ${old}.` : `The host kicked you out of room ${old}. You can join again with its code.`);
     }
     try { await enter({action: 'join', code: old}); } catch (error) { landing(error.message); }
   }
@@ -195,9 +195,10 @@ export function mountParty({app, draw, read, save, sound, escapeText, tierNames,
     clearTimeout(roomsTimer);
     if (screen !== 'landing') return;
     if (!document.hidden) {
-      const list = await post({action: 'list'}).then(reply => reply.rooms, () => null);
+      let resting;
+      const list = await post({action: 'list'}).then(reply => { resting = reply.resting; return reply.rooms; }, () => null);
       if (screen !== 'landing') return;
-      put($('#partyRooms'), !list ? '<p>The room list is unavailable right now.</p>' : !list.length ? '<p>No public rooms are waiting. Start one with Quick play.</p>' :
+      put($('#partyRooms'), resting ? `<p>${escapeText(resting)}</p>` : !list ? '<p>The room list is unavailable right now.</p>' : !list.length ? '<p>No public rooms are waiting. Start one with Quick play.</p>' :
         '<ul class="partyRooms">' + list.map(({code, n, size, topic, hearts}) => `<li><button class="partyButton" data-join="${escapeText(code)}" ${n >= size ? 'disabled' : ''}>${escapeText(topic)}<span>${hearts} ♥ · ${n} of ${size}</span></button></li>`).join('') + '</ul>');
     }
     roomsTimer = setTimeout(rooms, 10000);
