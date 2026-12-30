@@ -1,8 +1,46 @@
 {
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
+  "headers": [
+    {
+      "source": "/(game\\.js|style\\.css)",
+      "has": [
+        {
+          "type": "query",
+          "key": "v"
+        }
+      ],
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=604800"
+        }
+      ]
+    },
+    {
+      "source": "/banks/(.*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=604800, immutable"
+        }
+      ]
+    },
+    {
+      "source": "/(vt323\\.woff2|icon\\.svg|apple-touch-icon\\.png)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=604800"
+        }
+      ]
+    }
+  ],
   "crons": [
-    { "path": "/api/sweep", "schedule": "15 10 * * *" }
+    {
+      "path": "/api/sweep",
+      "schedule": "15 10 * * *"
+    }
   ],
   "functions": {
     "api/dive.js": {

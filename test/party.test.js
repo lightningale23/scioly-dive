@@ -350,3 +350,25 @@ test('the flask always looks critical before it can pop, and starts every turn c
     }
   }
 });
+
+test('one save says everyone polling is still here, and a new player is never called gone', async t => {
+  t.mock.timers.enable({apis: ['Date'], now: Date.now()});
+  const send = (key, body) => new Promise(done => handler({method: 'POST', headers: {'content-type': 'application/json'}, socket: {remoteAddress: '203.0.113.9'}, body: {key, ...body}},
+    {setHeader() {}, end: text => done(JSON.parse(text))}));
+  const [a, b, c] = Array.from({length: 3}, () => crypto.randomUUID());
+  const {code} = await send(a, {action: 'create', name: 'Ann', buddy: 0});
+  for (const key of [b, c]) await send(key, {action: 'join', code, name: 'Bo', buddy: 1});
+  const before = (await send(a, {action: 'state', code})).v;
+  let last;
+  // Two and a half minutes of polling, once every 5 seconds each: well past every "away" limit.
+  for (let i = 0; i < 30; i++) { t.mock.timers.tick(5000); for (const key of [a, b, c]) last = await send(key, {action: 'state', code}); }
+  assert.equal(last.players.length, 3);
+  assert(last.players.every(player => !player.away));
+  assert(last.v - before <= 7, 'saved ' + (last.v - before) + ' times');
+  // The api keeps a copy of a room for a moment. A second server's copy can be older than someone's seat.
+  const other = (await import('../api/party.js?second')).default, d = crypto.randomUUID();
+  const ask = key => new Promise(done => other({method: 'POST', headers: {'content-type': 'application/json'}, socket: {}, body: {key, action: 'state', code}}, {setHeader() {}, end: text => done(JSON.parse(text))}));
+  await ask(a);
+  await send(d, {action: 'join', code, name: 'Di', buddy: 2});
+  assert.equal((await ask(d)).players?.length, 4);
+});

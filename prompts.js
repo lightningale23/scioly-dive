@@ -1,4 +1,5 @@
 import { expandCatalog } from './expand-catalog.js';
+import { letterRules } from './features.js';
 import { specialistPrompts } from './catalog-data/specialist-prompts.js';
 import { specialistPrompts2 } from './catalog-data/specialist-prompts-2.js';
 import { specialistPrompts3 } from './catalog-data/specialist-prompts-3.js';
@@ -32,7 +33,8 @@ export const events = officialEvents.map(name => [name,
     // Long lists pulled from open reference data (scripts/sourced-answers.mjs) follow the hand-written answers.
     .map(([, prompt, bank]) => [prompt, Object.hasOwn(sourcedAnswers, prompt) ? bank + '; ' + sourcedAnswers[prompt] : bank])]);
 
-expandCatalog(events);
+// About 11,000 of them, most of a second's work: only built when a mode that uses them is on.
+if (letterRules) expandCatalog(events);
 
 // Prompts only Buffer Party uses. They stay out of `events`, so no Daily, plan or letter-rule variant sees them.
 export const partyEvents = officialEvents.map(name => [name, partyPrompts.filter(([event]) => event === name).map(([, prompt, bank]) => [prompt, bank])]);

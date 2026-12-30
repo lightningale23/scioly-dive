@@ -15,7 +15,7 @@ import {banLeft, banNetwork, hasSlur, networkOf} from '../party-slurs.js';
 import {maskContacts, maskName, maskWords} from '../party-words.js';
 import {accept, advance, bankFor, canAnswer, cleanDraft, cleanName, cleanSettings, isBanned, isUsed, join, kick, leave, newRoom, outBy, pause, release, say, start, toLobby, view, HOLD} from '../party-room.js';
 
-const READ_FOR = 500, CHATTING = 20000, READ_CHATTING = 200, IDLE = 1800, LIST_FOR = 300000, SEEN_EVERY = 15000, AI_PER_TURN = 2;
+const READ_FOR = 500, READ_WAITING = 1000, CHATTING = 20000, READ_CHATTING = 200, IDLE = 1800, LIST_FOR = 300000, SEEN_EVERY = 20000, AI_PER_TURN = 2;
 const dailyRooms = Number(process.env.PARTY_DAILY_ROOMS || 40), judgeLimit = Number(process.env.PARTY_JUDGE_LIMIT || 120);
 const LETTERS = 'BCDFGHJKLMNPQRSTVWXZ'; // no vowels, so a code never spells a word
 const newCode = () => Array.from({length: 4}, () => LETTERS[randomInt(LETTERS.length)]).join('');
@@ -31,13 +31,40 @@ async function load(code) {
   const [room, draft] = (await data('MGET', roomKey(code), draftKey(code))).map(text => text ? JSON.parse(text) : null);
   return {room, draft};
 }
+// When each player last polled this server: code -> Map(key -> time). A room is saved to say someone is still
+// here, and that one save (or any other) speaks for everyone heard from, instead of one save each.
+const heardFrom = new Map();
+function hear(code, key, now) {
+  if (!heardFrom.has(code)) { if (heardFrom.size > 200) heardFrom.clear(); heardFrom.set(code, new Map()); }
+  heardFrom.get(code).set(key, now);
+}
+// Brings a loaded room's `seen` times up to date. Returns whether one was old enough to be worth saving.
+function vouch(code, room) {
+  const times = heardFrom.get(code) ?? new Map();
+  let overdue = false;
+  for (const player of room.players) {
+    const at = times.get(player.key) ?? 0;
+    if (at - player.seen > SEEN_EVERY) overdue = true;
+    player.seen = Math.max(player.seen, at);
+  }
+  return overdue;
+}
+const reading = new Map(); // code -> a read already on its way, shared by polls that arrive together
 const glance = async code => {
   const kept = recent.get(code);
   // While people are chatting, messages shouldn't wait on this copy.
   const chatting = Date.now() - (kept?.room?.chat?.at(-1)?.at ?? 0) < CHATTING;
-  if (kept && Date.now() - kept.at < (chatting ? READ_CHATTING : READ_FOR)) return kept;
-  const read = await load(code);
-  remember(code, read.room, read.draft);
+  const fresh = chatting ? READ_CHATTING : kept?.room && kept.room.phase !== 'play' ? READ_WAITING : READ_FOR;
+  if (kept && Date.now() - kept.at < fresh) return kept;
+  if (reading.has(code)) return reading.get(code);
+  const read = load(code).then(({room, draft}) => {
+    // A change saved here meanwhile is newer than this read.
+    const now = recent.get(code);
+    if (now !== kept && now?.room && room && now.room.version > room.version) return now;
+    remember(code, room, draft);
+    return {room, draft};
+  }).finally(() => reading.delete(code));
+  reading.set(code, read);
   return read;
 };
 // Loads a room, brings it up to date, lets `act` change it and saves it. `act` returns the reply, and may
@@ -49,8 +76,9 @@ async function change(code, act, quick = false) {
     const {room, draft} = copy ? {room: structuredClone(kept.room), draft: kept.draft} : await load(code);
     if (!room) { remember(code, null); return null; }
     const now = Date.now(), before = room.version;
+    const overdue = vouch(code, room);
     const moved = advance(room, now, today());
-    const result = act(room, now) ?? {};
+    const result = act(room, now, overdue) ?? {};
     if (room.fresh) advance(room, now, today()); // an answer or a leaver ended the last lap: on to a new prompt
     if (copy && result.skip) continue;
     if (!moved && result.skip) { remember(code, room, draft); return {room, draft, ...result}; }
@@ -138,7 +166,7 @@ async function answer(code, key, {answer, turn}) {
     if (suggestion) return {...missed('suggestion'), suggestion};
     if (isUsed(room, typed)) return missed('used');
     return missed(isClosedList(room.prompt) ? 'invalid' : 'unlisted');
-  });
+  }, true);
   if (!first || first.status !== 'unlisted') return first;
   // Then a verdict the AI has already given, for the Daily or another party, and last a new one. The flask's
   // timer stops while the AI thinks, at most twice a turn so nobody can stall.
@@ -234,14 +262,13 @@ export default async function handler(req, res) {
     const mine = room => room?.players.find(player => player.key === key);
     if (action === 'state') {
       let {room, draft} = await glance(code), me = mine(room);
+      // Someone who joined on another server isn't in an older copy: look again before calling them gone.
+      if (!me) { ({room, draft} = await load(code)); remember(code, room, draft); me = mine(room); }
       const now = Date.now();
+      if (me) hear(code, key, now);
       // Most polls only read. One saves when something is due, or to say this player is still here.
       if (me && (now - me.seen > SEEN_EVERY || advance(structuredClone(room), now, today()))) {
-        const done = await change(code, (fresh, at) => {
-          const player = mine(fresh);
-          if (player && at - player.seen > SEEN_EVERY) { player.seen = at; return {}; }
-          return {skip: true};
-        });
+        const done = await change(code, (fresh, at, overdue) => ({skip: !overdue}), true);
         room = done?.room; draft = done?.draft; me = mine(room);
       }
       // The holder's own polls carry what they have typed so far, for the others to see.

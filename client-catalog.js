@@ -1,4 +1,4 @@
-// Pages loads playable rows once, so each round keeps its own prompt and answers.
-// The Node build emits a prompt-only version of this module and validates on the server.
+// Both builds replace this module with a prompt-only catalog (pages-catalog.mjs), so no browser downloads
+// every answer. Unbundled, the rows carry their answers.
 export {questions as events} from './answer-bank.js';
 export {packs} from './prompts.js';

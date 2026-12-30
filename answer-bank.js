@@ -134,10 +134,8 @@ export const questions=rowsOf(events);
 export const partyQuestions=rowsOf(partyEvents);
 
 
-// Prompt-only catalog for the server build: the client needs each row's first day and Daily eligibility.
 import { MIN_DAILY_ANSWERS, narrowPuzzle } from './selection.js';
 export const dailyWorthy=row=>row.size>=MIN_DAILY_ANSWERS&&!narrowPuzzle(row.prompt);
-export const publicEvents=questions.map(([event,rows])=>[event,rows.map(row=>({prompt:row.prompt,...(row.since&&{since:row.since}),...(!dailyWorthy(row)&&{daily:false})}))]);
 
 export function questionFor(seed, round, first, mode) {
   const [event,index]=selection(questions,seed,round,first,mode);

@@ -75,7 +75,7 @@ const countdown=()=>'<p class="nextDive">NEXT DIVE IN <b data-countdown>'+untilN
 const escapeText=value=>String(value).replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
 
 const tierNames={10:'Plankton',15:'Too Clever',30:'Schooler',60:'Rare',85:'Deep Cut',100:'One in a Krillion'};
-// The Pages build ships prompts only; each row names a JSON file with its scored answers, fetched once
+// The page ships prompts only; each row names a JSON file with its scored answers, fetched once
 // when a dive starts (or when old results are reviewed). Rows that already carry a bank are used as is.
 const decodeBank=rows=>rows.map(([canonical,aliases,points,fact])=>({canonical,aliases,points,...(fact&&{fact})}));
 function loadBank(item){
@@ -141,7 +141,8 @@ function begin(diveSeed,kind,first,resume){
    return typeof item==='string'?{event,prompt:item}:{event,...item};
  });
  // Start fetching all seven answer lists now, so judging an answer never waits on the network.
- for(const item of session)loadBank(item).catch(()=>{});
+ // The server judges a normal Daily and sends each list with its verdict, so only the other cases need them.
+ if(devMode||document.documentElement.hasAttribute('data-static-game'))for(const item of session)loadBank(item).catch(()=>{});
  document.body.classList.remove('surface');
  if(resume){
    ({dive,score,receipts}=resume);
@@ -693,32 +694,53 @@ dialog.addEventListener('click',e=>{if(e.target===dialog)dialog.close()});
 // The sun and the pixel clouds are painted once per viewport size into offscreen layers instead of
 // thousands of fillRect calls on every animation frame. The cloud layer tiles horizontally (each
 // cloud is also painted one screen width to either side), so it can drift and wrap without a seam.
+// Each layer is only as big as what is painted on it: blending mostly empty screen-sized layers was
+// the most expensive part of the home page.
+const offscreen=(w,h,opaque)=>{const canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.ceil(w));canvas.height=Math.max(1,Math.ceil(h));return [canvas,canvas.getContext('2d',{alpha:!opaque})]};
 let skyCache=null;
 function skyLayer(w,h){
  if(skyCache?.w===w&&skyCache?.h===h)return skyCache;
- const layer=()=>{const canvas=document.createElement('canvas');canvas.width=w;canvas.height=h;return [canvas,canvas.getContext('2d')]};
- const [sun,s]=layer(),[clouds,c]=layer();
  const rect=(g,x,y,a,b,color)=>{g.fillStyle=color;g.fillRect(Math.round(x),Math.round(y),Math.ceil(a),Math.ceil(b))};
  const pixel=w<=540?4:w<=768?7:10;
  const sunX=w*.84,sunY=w<=540?h*.426:w<=768?h*.26:0;
+ const sunLeft=Math.round(sunX-7*pixel)-1,sunTop=Math.max(0,Math.round(sunY-7*pixel)-1);
+ const [sun,s]=offscreen(16*pixel+2,sunY+8*pixel+2-sunTop);
+ s.translate(-sunLeft,-sunTop);
  for(let y=-7;y<=7;y++){const side=Math.floor(Math.sqrt(57-y*y));rect(s,sunX-side*pixel,sunY+y*pixel,(side*2+1)*pixel,pixel,'#f5db8f')}
  const cloud=['       ###          ','     #######        ','   ###########      ','  ##############    ',' #################  ','####################','  #######   ######  '];
  const positions=w<=540?[[.11,.26],[.72,.28],[.10,.41],[.53,.415],[.37,.46],[-.12,.46],[.84,.46]]:w<=768?[[.11,-.03],[.71,-.02],[.10,.23],[.40,.33],[-.09,.32],[.84,.32]]:[[.10,-.013],[.53,-.04],[.37,.105],[-.09,.105],[.85,.105]];
+ const [clouds,c]=offscreen(w,h*Math.max(...positions.map(([,y])=>y))+7*pixel+2);
  for(const shift of [-w,0,w])positions.forEach(([x,y],i)=>cloud.forEach((row,j)=>[...row].forEach((cell,k)=>{if(cell==='#')rect(c,shift+w*x+k*pixel*(i%3===0?1.65:1.25),h*y+j*pixel,pixel*(i%3===0?1.65:1.25),pixel,j<4?'#f4f8f5':'#dde9e9')})));
- skyCache={w,h,sun,clouds};
+ skyCache={w,h,sun,sunLeft,sunTop,clouds};
  return skyCache;
+}
+// The parts of a view that hold still are kept as pictures too, painted once the same key has been asked for
+// twice in a row, so views that change every frame (a sink, a plunge) never pay for a picture they use once.
+const stills={};
+function still(name,key,paint){
+ const kept=stills[name]??={};
+ if(kept.key===key)return kept.made??=paint();
+ kept.key=key;kept.made=null;
+ return null;
 }
 
 // The scene keeps moving while the page sits idle: waves roll, clouds drift, the boat bobs and each
 // event's object animates. Whatever last called draw() set the scene; this loop repaints it with the
 // same arguments about 30 times a second, and every frame while a dive, descent or ascent is running
 // (motion.fastUntil). Reduced-motion users get one still frame instead, with every move finished.
+// Idling slows to about 15 a second while another window has the focus, and on a device that keeps missing
+// its turn (a slow phone or Chromebook) to 20, so typing and the clock stay smooth there.
 const stillScene=matchMedia('(prefers-reduced-motion: reduce)');
-let sceneArgs=[],drawnAt=0;
+let sceneArgs=[],drawnAt=0,focused=document.hasFocus(),lastFrame=0,lag=0;
+addEventListener('focus',()=>{focused=true});addEventListener('blur',()=>{focused=false});
 const sceneTime=()=>stillScene.matches?12:performance.now()/1000;
 function ambient(now){
  requestAnimationFrame(ambient);
- if(stillScene.matches||document.hidden||now-drawnAt<(now<motion.fastUntil?10:32))return;
+ // A running average of the time between frames: about 17 ms on a device that keeps up.
+ const gap=now-lastFrame;lastFrame=now;
+ if(gap<250)lag+=(gap-lag)*.02;
+ const pace=now<motion.fastUntil?10:!focused?65:lag>28?48:32;
+ if(stillScene.matches||document.hidden||now-drawnAt<pace)return;
  draw(...sceneArgs);
 }
 requestAnimationFrame(ambient);
@@ -785,7 +807,7 @@ function draw(displayDepth=score,descentStart=null){
  const w=innerWidth,h=innerHeight;
  if(canvas.width!==w)canvas.width=w;
  if(canvas.height!==h)canvas.height=h;
- const g=canvas.getContext('2d');
+ const g=canvas.getContext('2d',{alpha:false});
  const homeSurface=document.body.classList.contains('surface');
  const level=h*(w<=540?.576:w<=768?.553:.545),s=w<=540?2:w<=768?4:7,boatX=w*.25;
  const rect=(x,y,a,b,color)=>{g.fillStyle=color;g.fillRect(Math.round(x),Math.round(y),Math.ceil(a),Math.ceil(b))};
@@ -847,9 +869,26 @@ function draw(displayDepth=score,descentStart=null){
  if(inDive&&sub&&transit<1){const k=Math.sin(Math.PI*transit);sub.y+=k*h*.05;sub.tilt=.32*k}
  const swell=surface&&splashes.length;
  if(surface){
-   g.fillStyle=gradient(0,water,[[0,w>768?'#93b9cf':'#54a5ce'],[.55,'#9ecfe0'],[1,'#e7f1ef']]);g.fillRect(0,0,w,water+8);
    const sky=skyLayer(w,h),drift=t*7%w;
-   g.drawImage(sky.sun,0,0);g.drawImage(sky.clouds,drift,0);g.drawImage(sky.clouds,drift-w,0);
+   const paintSky=g=>{g.fillStyle=gradient(0,water,[[0,w>768?'#93b9cf':'#54a5ce'],[.55,'#9ecfe0'],[1,'#e7f1ef']]);g.fillRect(0,0,w,water+8);g.drawImage(sky.sun,sky.sunLeft,sky.sunTop)};
+   // Below the boat in a dive, the water takes the sunlit shallows' colors (the same as the underwater
+   // view at depth), blended in as the camera goes under so neither switch jumps.
+   // The rows below the waterline are painted by depth on the same scale as the underwater view, so
+   // when the waterline leaves the top of the screen at 80 m the two views match.
+   const under=homeSurface?0:1-camLift;
+   const seaPaints=[];
+   if(under<1)seaPaints.push([1,gradient(water-5,h,[[0,'#2e6d94'],[endless?.1:.05,'#1f4a6e'],[endless?.24:.14,'#12233d'],[endless?.4:.27,'#091423'],[1,'#09111c']])]);
+   if(under>0)seaPaints.push([under,seaGradient(g,water,h,0,(h-water)*100/depthStep(h))]);
+   // While the waterline stays put, the sky and all but the top of the sea are one picture.
+   const view=still('surface',[w,h,water,under].join(),()=>{
+     const [layer,l]=offscreen(w,h,true);paintSky(l);
+     for(const [alpha,paint] of seaPaints){l.globalAlpha=alpha;l.fillStyle=paint;l.fillRect(0,Math.round(water)+8,w,h)}
+     return layer;
+   });
+   if(view)g.drawImage(view,0,0);else paintSky(g);
+   // Only the rows of cloud above the waterline.
+   const cloudy=Math.min(sky.clouds.height,Math.ceil(water)+8);
+   if(cloudy>0){g.drawImage(sky.clouds,0,0,w,cloudy,drift,0,w,cloudy);g.drawImage(sky.clouds,0,0,w,cloudy,drift-w,0,w,cloudy)}
    drawSkyObjects(g,w,water,t,s,water<h*.3);
    const rock=splashes.reduce((sum,{age,size})=>sum+(age<2?Math.exp(-age*2)*Math.sin(age*9)*size:0),0);
    const x=boatX,y=water-16*s/2+5+bob+rock*s*.6;
@@ -859,14 +898,10 @@ function draw(displayDepth=score,descentStart=null){
    drawBoatTelescope(g,x,y,s,t);
    // A crane arm swings the sub out over the stern at the start of the plunge.
    if(plunging&&p<.2){g.strokeStyle='#101e2a';g.lineWidth=Math.max(2,s*.5);g.beginPath();g.moveTo(x+17*s,y+3*s);g.lineTo(sub.x+14,y-4*s);g.lineTo(sub.x+14,sub.y-5);g.stroke()}
-   g.fillStyle=gradient(water-5,h,[[0,'#2e6d94'],[endless?.1:.05,'#1f4a6e'],[endless?.24:.14,'#12233d'],[endless?.4:.27,'#091423'],[1,'#09111c']]);
-   g.beginPath();g.moveTo(0,water);for(let a=0;a<=w+5;a+=5)g.lineTo(a,water+Math.sin(a/53+t*1.1)*2+Math.cos(a/93-t*.7)*3-(swell?splashWave(a,splashes):0));g.lineTo(w,h);g.lineTo(0,h);g.fill();
-   // Below the boat in a dive, the water takes the sunlit shallows' colors (the same as the underwater
-   // view at depth), blended in as the camera goes under so neither switch jumps.
-   // The rows below the waterline are painted by depth on the same scale as the underwater view, so
-   // when the waterline leaves the top of the screen at 80 m the two views match.
-   const under=homeSurface?0:1-camLift;
-   if(under>0){g.save();g.globalAlpha=under;g.fillStyle=seaGradient(g,water,h,0,(h-water)*100/depthStep(h));g.fill();g.restore()}
+   // The boat and its labels reach a little under the waterline, so the sea is painted that far over them.
+   const seaEnd=view?Math.min(h,Math.round(water)+40):h;
+   g.beginPath();g.moveTo(0,water);for(let a=0;a<=w+5;a+=5)g.lineTo(a,water+Math.sin(a/53+t*1.1)*2+Math.cos(a/93-t*.7)*3-(swell?splashWave(a,splashes):0));g.lineTo(w,seaEnd);g.lineTo(0,seaEnd);
+   for(const [alpha,paint] of seaPaints){g.save();g.globalAlpha=alpha;g.fillStyle=paint;g.fill();g.restore()}
    drawUnderLight(g,w,water,h,t,Math.min(1,(h-water)/(h*.4)));
    drawMolecules(g,w,water+20,h,t,w<=540?4:6,w<=540?1.2:1.8);
    drawBuoy(g,w*(w<=540?.87:.9),water,t,Math.max(2,Math.round(s*.45)),water>h*.3);
@@ -891,14 +926,14 @@ function draw(displayDepth=score,descentStart=null){
    }
    if(inDive){
      // Overlapping polygonal shelves darken as the sub moves below the shelf.
-     for(const side of [0,1]){
-       const edge=side?w:0, dir=side?-1:1;
-       // Below 80 m they rise in from the bottom of the screen as the seafloor comes into view.
-       const height=h*(depth<200?.54*easeOut(clamp01((depth-80)/120)):Math.min(1,.5+depth/4900));
-       const count=9, pitch=height/count,span=Math.min(w*.18,210);
+     // Below 80 m they rise in from the bottom of the screen as the seafloor comes into view.
+     const height=h*(depth<200?.54*easeOut(clamp01((depth-80)/120)):Math.min(1,.5+depth/4900));
+     const count=9, pitch=height/count,span=Math.min(w*.18,210);
+     const shelf=(side,j)=>[h-height+j*pitch,span*(.12+.55*j/count+.35*(.5+.5*Math.sin(side*4+j*2.4)))];
+     // One side's bare rock, against the left edge of g (dir 1) or running left from x=edge (dir -1).
+     const paintRock=(g,side,edge,dir)=>{
        for(let j=0;j<count;j++){
-         const y=h-height+j*pitch,curve=.5+.5*Math.sin(side*4+j*2.4);
-         const reach=span*(.12+.55*j/count+.35*curve);
+         const [y,reach]=shelf(side,j);
          const facet=(vertices,color)=>{
            g.beginPath();vertices.forEach(([x,v],i)=>g[i?'lineTo':'moveTo'](edge+dir*x,y+v*pitch));
            g.closePath();g.fillStyle=color;g.fill();
@@ -906,6 +941,15 @@ function draw(displayDepth=score,descentStart=null){
          facet([[0,-.4],[reach*.6,-.25],[reach,.06],[reach*.86,.72],[reach*.37,1.08],[0,1.2]],j%2?'#101c2c':'#122031');
          facet([[0,-.4],[reach*.6,-.25],[reach,.06],[reach*.54,-.06],[0,-.19]],'#1a2938');
          facet([[reach,.06],[reach*.86,.72],[reach*.37,1.08],[reach*.64,.53]],'#0a1320');
+       }
+     };
+     const wide=Math.ceil(span)+1;
+     const rock=still('rock',[w,h,height].join(),()=>[0,1].map(side=>{const [layer,l]=offscreen(wide,h);paintRock(l,side,side?wide:0,side?-1:1);return layer}));
+     for(const side of [0,1]){
+       const edge=side?w:0, dir=side?-1:1;
+       if(rock)g.drawImage(rock[side],side?w-wide:0,0);else paintRock(g,side,edge,dir);
+       for(let j=0;j<count;j++){
+         const [y,reach]=shelf(side,j);
          // Each zone's own seafloor: Botany kelp in the sunlit shallows (near the Water Quality and
          // Botany objects), Rocks & Minerals crystals in the abyss (near Dynamic Planet and Rocks & Minerals).
          const tu=w<=540?2:3;

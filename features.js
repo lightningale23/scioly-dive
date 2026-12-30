@@ -1,6 +1,9 @@
 // While answer lists are being filled in, the site offers only the Daily Dive.
 // Set to false to bring back Unlimited, Archive, and Themed Packs.
 export const dailyOnly = true;
+// The letter-rule prompts ("Include the letter E.") belong to those modes, so they are only built with them.
+// The tests set LETTER_RULES to keep checking them meanwhile.
+export const letterRules = !dailyOnly || Boolean(globalThis.process?.env?.LETTER_RULES);
 // Buffer Party, the multiplayer mode at /buffer-party (party.js, party-room.js, api/party.js). It has its own
 // switch and needs the game server, so the static Pages build never offers it.
 export const partyOpen = true;

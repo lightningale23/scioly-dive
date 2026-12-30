@@ -1,9 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {events} from '../prompts.js';
-import {questions, partyQuestions, questionFor, tiers, publicEvents} from '../answer-bank.js';
+import {questions, partyQuestions, questionFor, tiers} from '../answer-bank.js';
 import {selection} from '../selection.js';
 import {matchAnswer, normalize} from '../matching.js';
+
+// What the browser's catalog knows of each row (pages-catalog.mjs): no answers, only how many there are.
+const publicEvents=questions.map(([event,rows])=>[event,rows.map(({prompt,size,since})=>({prompt,size,...(since&&{since})}))]);
 
 test('public prompts and scored banks agree across modes and historical seeds',()=>{
   const published=publicEvents;
