@@ -79,8 +79,8 @@ export const sounds = {
   ping: ({tone}) => tone(0, 1180, .22, .055, {attack: .006}),
   no: ({tone}) => { tone(0, 233, .1, .2, {type: 'triangle'}); tone(.1, 175, .16, .22, {type: 'triangle'}); },
   hint: ({bar}) => { bar(0, STEPS[2], .13, .14); bar(.1, STEPS[2] * 1.335, .15, .26); },
-  // 3, 2, 1. The last one is a step higher, so it leads into what follows.
-  count: ({bar}, {left = 3} = {}) => bar(0, left === 1 ? STEPS[0] * 1.12 : STEPS[0], .13, .16),
+  // 3, 2, 1: the same note each time (the owner's request). Nothing else should start along with one.
+  count: ({bar}) => bar(0, STEPS[0], .13, .16),
 
   // ---- The dive ----
   go: ({bar}) => { bar(0, STEPS[1], .15, .16); bar(.07, STEPS[4], .17, .3); },

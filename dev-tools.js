@@ -10,7 +10,7 @@ const FIRST_DAY=20784; // The first Daily (Nov 27, 2026).
 // The buttons under Sounds: label, name in sounds.js, options.
 const tiers=[['PLANKTON',10],['SCHOOLER',30],['RARE',60],['DEEP CUT',85],['KRILLION',100]];
 export const soundBoard=[
- ['Dive',[['3','count',{left:3}],['1','count',{left:1}],['GO','go'],['SPLASH','splash'],['NEXT EVENT','swim'],['LAST SECONDS','urgent',{left:3}],['TIME’S UP','timeup'],['SKIP','skip'],['ANSWER DROPS','plip'],['SURFACE','surface']]],
+ ['Dive',[['3, 2, 1','count'],['GO','go'],['SPLASH','splash'],['NEXT EVENT','swim'],['LAST SECONDS','urgent',{left:3}],['TIME’S UP','timeup'],['SKIP','skip'],['ANSWER DROPS','plip'],['SURFACE','surface']]],
  ['Dive: the landing',tiers.map(([label,points])=>[label,'land',{points}])],
  ['Results',['ribbon','bronze','silver','gold'].map(metal=>[metal.toUpperCase(),'medal',{metal}])],
  ['Both',[['CHECKING','ping'],['NOT ACCEPTED','no'],['DID YOU MEAN','hint'],['BUTTON','tap'],['SOUND ON','on']]],

@@ -478,7 +478,7 @@ export function mountParty({app, draw, read, save, sound, escapeText, tierNames,
     game.style.setProperty('--beat', Math.max(.22, 1.1 - heat * .9).toFixed(2) + 's');
     if (!holding) { if (!fxOn()) paint(); table && (table.holder = null); stocked = false; return; }
     const count = $('.count'), left = age < 0 ? String(Math.ceil(-age)) : '';
-    if (count && count.textContent !== left) { count.textContent = left; if (left && left < 4) sound('count', {left: Number(left)}); }
+    if (count && count.textContent !== left) { count.textContent = left; if (left && left < 4) sound('count'); }
     // The answer's base goes in where it was given; then the flask moves on.
     if (table.lit !== room.holder) beam(table.lit = room.holder);
     if (table.fresh || table.holder !== room.holder && !(mended && table.holder === mended.id && performance.now() - mended.at < LINGER)) {
