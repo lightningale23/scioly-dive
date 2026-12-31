@@ -24,7 +24,7 @@ export const GAME_AWAY = 45000;     // no word for this long: out when their tur
 export const NAME_MAX = 200, CHAT_KEPT = 30, CHAT_MOST = 300; // messages kept, and allowed in one room
 export const HOLD = 9000;           // longest the timer stops for one AI check
 export const TOPICS = ['All events', ...Object.keys(eventCategories)];
-export const defaults = {hearts: 4, turn: 8, size: 8, topic: TOPICS[0]};
+export const defaults = {hearts: 3, turn: 8, size: 8, topic: TOPICS[0]};
 const choices = {hearts: [1, 2, 3, 4, 5], turn: [5, 8, 12], size: [2, 3, 4, 6, 8, 10], topic: TOPICS};
 export function cleanSettings(settings, base = defaults) {
   return Object.fromEntries(Object.keys(defaults).map(key => [key, choices[key].includes(settings?.[key]) ? settings[key] : base[key]]));

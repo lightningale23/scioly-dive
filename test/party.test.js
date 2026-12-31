@@ -113,12 +113,12 @@ test('450 points earn a heart, up to four or one more than the start', () => {
   ada.meter = 440; room.holder = ada.id;
   party.accept(room, {canonical: 'y', points: 60}, 5000);
   assert.deepEqual([ada.hearts, ada.meter, room.last.heart], [4, 450, false]);
-  // Rooms start with four hearts, and a fifth can be earned.
+  // Rooms start with three hearts, and a fourth can be earned.
   const usual = game(['Bo', 'Cy'], {}), [first] = usual.players;
-  assert.equal(first.hearts, 4);
+  assert.equal(first.hearts, 3);
   first.meter = 440; usual.holder = first.id;
   party.accept(usual, {canonical: 'x', points: 60}, 5000);
-  assert.equal(first.hearts, 5);
+  assert.equal(first.hearts, 4);
 });
 
 test('each answer adds a section to the meter, and a heart uses up the oldest', () => {
