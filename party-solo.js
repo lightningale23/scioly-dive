@@ -60,13 +60,13 @@ export function soloParty({day, bots = 4, skill = 'normal', now = Date.now, rand
       }
       start(room, at, day, random);
     },
-    state() {},
-    // A bot answers now and then, so there is a chat to look at.
-    say({text}) {
+    // Chat messages come with a poll. A bot answers now and then, so there is a chat to look at.
+    state({says = []}) {
+      if (!says.length) return;
       const at = now(), others = room.players.filter(player => player.id !== me), lines = ['beep boop', 'good luck!', 'my circuits are warming up', 'nice one', 'who brought the flask?'];
-      const refused = say(room, me, cleanDraft(text, 200).trim(), at);
-      if (!refused && others.length) echo ??= {at: at + 1500, id: others[Math.floor(random() * others.length)].id, text: lines[Math.floor(random() * lines.length)]};
-      return refused && {refused};
+      const refused = says.filter(({tag, text}) => say(room, me, cleanDraft(text, 200).trim(), at, tag)).map(({tag}) => tag);
+      if (refused.length < says.length && others.length) echo ??= {at: at + 1500, id: others[Math.floor(random() * others.length)].id, text: lines[Math.floor(random() * lines.length)]};
+      return {refused};
     },
     start() { if (room.phase === 'lobby') start(room, now(), day, random); },
     again() { if (room.phase === 'over') toLobby(room, now()); },

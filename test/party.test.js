@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import handler from '../api/party.js';
 import {featuredDailies} from '../features.js';
-import {swap, today} from '../dive-storage.js';
+import {data, swap, today} from '../dive-storage.js';
 import {partyQuestions} from '../answer-bank.js';
 import * as party from '../party-room.js';
 import {maskContacts, maskName, maskWords} from '../party-words.js';
@@ -245,13 +245,42 @@ test('the word filter masks slurs but not science', () => {
 test('chat reaches the room once, is filtered, and slows down floods', async () => {
   const {code} = await call(21, {action: 'create', open: true, name: 'Ada'});
   await call(22, {action: 'join', code, name: 'Bo'});
-  assert.deepEqual((await call(21, {action: 'say', code, text: ' hi, call 408-555-0100 '})).chat.map(({id, name, text}) => [id, name, text]), [[1, 'Ada', 'hi, call [hidden]']]);
-  assert.equal((await call(22, {action: 'state', code})).chat.length, 1);
-  assert.equal((await call(22, {action: 'state', code, heard: 1})).chat.length, 0);
+  assert.deepEqual((await call(21, {action: 'say', code, text: ' hi, call 408-555-0100 '})).chat.map(({name, text}) => [name, text]), [['Ada', 'hi, call [hidden]']]);
+  const {chat: [hi]} = await call(22, {action: 'state', code});
+  assert.equal((await call(22, {action: 'state', code, heard: hi.id})).chat.length, 1); // sent again for 30 s, in case another server's turn up late
+  assert.equal((await call(22, {action: 'state', code, heard: hi.id + 31e6})).chat.length, 0);
   assert.equal((await call(29, {action: 'say', code, text: 'not in the room'})).gone, true);
   for (let i = 0; i < 3; i++) assert.equal((await call(21, {action: 'say', code, text: 'again'})).refused, undefined);
-  assert.equal((await call(21, {action: 'say', code, text: 'again'})).refused, 'slow');
-  assert.equal((await call(22, {action: 'say', code, text: 'me too'})).refused, undefined);
+  assert.equal((await call(21, {action: 'state', code, says: [{tag: 7, text: 'again'}]})).refused[0], 7);
+  // A poll that is sent twice says its message once.
+  for (let i = 0; i < 2; i++) assert.equal((await call(22, {action: 'state', code, says: [{tag: 8, text: 'me too'}]})).refused, undefined);
+  assert.equal((await call(21, {action: 'state', code})).chat.filter(message => message.text === 'me too').length, 1);
+});
+
+test('chat is not saved by itself, but goes along with the next save, or after a while if someone missed it', async () => {
+  const {code} = await call(23, {action: 'create', name: 'Ada'});
+  await call(24, {action: 'join', code, name: 'Bo'});
+  const stored = async () => JSON.parse(await data('GET', 'party:' + code)), before = await stored();
+  await call(23, {action: 'state', code, says: [{tag: 1, text: 'hello'}]});
+  assert.deepEqual([(await stored()).version, (await call(24, {action: 'state', code})).chat.length], [before.version, 1]);
+  const realNow = Date.now;
+  try {
+    // Everyone has had it, so it can wait however long.
+    Date.now = () => realNow() + 8000;
+    await call(23, {action: 'state', code});
+    assert.equal((await stored()).version, before.version);
+    await call(23, {action: 'settings', code, settings: {hearts: 5}});
+    assert.deepEqual((await stored()).chat.map(message => message.text), ['hello']);
+    // Bo's polls go to another server: saved for that one after 7 s.
+    const {version} = await stored();
+    await call(23, {action: 'state', code, says: [{tag: 2, text: 'still there?'}]});
+    Date.now = () => realNow() + 14000;
+    await call(23, {action: 'state', code});
+    assert.equal((await stored()).version, version);
+    Date.now = () => realNow() + 15500;
+    await call(23, {action: 'state', code});
+    assert.deepEqual((await stored()).chat.map(message => message.text), ['hello', 'still there?']);
+  } finally { Date.now = realNow; }
 });
 
 test('swap saves only over the version it was read at', async () => {

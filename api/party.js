@@ -4,6 +4,8 @@
 // Storage requests are the scarce resource (Upstash's free plan has a monthly limit, shared with the Daily's
 // scores): each server instance reuses a room it read less than READ_FOR ago, a room expires 30 minutes
 // after its last real action however long its tabs stay open, and only so many can open a day.
+// Chat uses none of it (the owner's request, 2026-12-30): messages come with polls that are made anyway, wait in
+// this server's memory, and are saved only as part of the room's next save. See `unsaved`.
 // Environment (all optional): PARTY_DAILY_ROOMS (default 40), PARTY_JUDGE_LIMIT (default 120 AI checks a day).
 import {randomInt} from 'node:crypto';
 import {matchAnswer} from '../matching.js';
@@ -14,13 +16,14 @@ import {pausedNow, settle, spend} from '../party-budget.js';
 import {judgeAnswer, judgeConfigured, judgmentKey, ruling} from '../judge.js';
 import {banLeft, banNetwork, hasSlur, networkOf} from '../party-slurs.js';
 import {maskContacts, maskName, maskWords} from '../party-words.js';
-import {accept, advance, bankFor, canAnswer, cleanDraft, cleanName, cleanSettings, isBanned, isUsed, join, kick, leave, newRoom, outBy, pause, release, say, start, toLobby, view, HOLD} from '../party-room.js';
+import {accept, advance, bankFor, canAnswer, cleanDraft, cleanName, cleanSettings, isBanned, isUsed, join, kick, leave, newRoom, outBy, pause, release, say, start, toLobby, view, CHAT_KEPT, HOLD} from '../party-room.js';
 
 const {hash, today} = storage;
 // Everything stored here counts toward the day's budget (party-budget.js). Upstash bills a swap as three commands.
 const data = (...args) => { spend('commands'); return storage.data(...args); };
 const swap = (...args) => { spend('commands', 3); return storage.swap(...args); };
-const READ_FOR = 500, READ_WAITING = 1000, CHATTING = 20000, READ_CHATTING = 200, IDLE = 1800, LIST_FOR = 300000, SEEN_EVERY = 20000, AI_PER_TURN = 2;
+const READ_FOR = 500, READ_WAITING = 1000, IDLE = 1800, LIST_FOR = 300000, SEEN_EVERY = 20000, AI_PER_TURN = 2;
+const CHAT_WAIT = 7000, CHAT_AGAIN = 30000; // longer than a hidden tab's 6 s between polls; how far back a poll is sent messages again
 const dailyRooms = Number(process.env.PARTY_DAILY_ROOMS || 40), judgeLimit = Number(process.env.PARTY_JUDGE_LIMIT || 120);
 const LETTERS = 'BCDFGHJKLMNPQRSTVWXZ'; // no vowels, so a code never spells a word
 const newCode = () => Array.from({length: 4}, () => LETTERS[randomInt(LETTERS.length)]).join('');
@@ -29,12 +32,30 @@ const roomKey = code => 'party:' + code, draftKey = code => 'party-draft:' + cod
 const recent = new Map(); // code -> {room, draft, at}
 function remember(code, room, draft) {
   if (recent.size > 200) recent.clear();
-  recent.set(code, {room, draft, at: Date.now()});
+  recent.set(code, {room: addChat(code, room), draft, at: Date.now()});
 }
+// Chat messages this server has that storage doesn't: code -> [{message, told: keys of who has had it}]. The next
+// save of the room, whatever it is for, takes them along. Vercel nearly always runs one server, so everyone's polls
+// find them here; if it runs two, a message someone hasn't had after CHAT_WAIT is worth a save (`stranded`).
+const unsaved = new Map();
+function addChat(code, room) {
+  const waiting = unsaved.get(code);
+  if (!room || !waiting?.length) return room;
+  const kept = new Set((room.chat ?? []).map(message => message.id));
+  room.chat = [...room.chat ?? [], ...waiting.map(entry => entry.message).filter(message => !kept.has(message.id))].sort((a, b) => a.id - b.id).slice(-CHAT_KEPT);
+  room.activeAt = Math.max(room.activeAt, waiting.at(-1).message.at);
+  return room;
+}
+function savedChat(code, ids) {
+  const left = (unsaved.get(code) ?? []).filter(entry => !ids.has(entry.message.id));
+  if (left.length) unsaved.set(code, left); else unsaved.delete(code);
+}
+const stranded = (code, room, now) => (unsaved.get(code) ?? []).some(({message, told}) => now - message.at > CHAT_WAIT
+  && room.players.some(player => !told.has(player.key) && now - player.seen < 2 * SEEN_EVERY));
 // The room and what its holder is typing, in one storage command.
 async function load(code) {
   const [room, draft] = (await data('MGET', roomKey(code), draftKey(code))).map(text => text ? JSON.parse(text) : null);
-  return {room, draft};
+  return {room: addChat(code, room), draft};
 }
 // When each player last polled this server: code -> Map(key -> time). A room is saved to say someone is still
 // here, and that one save (or any other) speaks for everyone heard from, instead of one save each.
@@ -57,9 +78,7 @@ function vouch(code, room) {
 const reading = new Map(); // code -> a read already on its way, shared by polls that arrive together
 const glance = async code => {
   const kept = recent.get(code);
-  // While people are chatting, messages shouldn't wait on this copy.
-  const chatting = Date.now() - (kept?.room?.chat?.at(-1)?.at ?? 0) < CHATTING;
-  const fresh = chatting ? READ_CHATTING : kept?.room && kept.room.phase !== 'play' ? READ_WAITING : READ_FOR;
+  const fresh = kept?.room && kept.room.phase !== 'play' ? READ_WAITING : READ_FOR;
   if (kept && Date.now() - kept.at < fresh) return kept;
   if (reading.has(code)) return reading.get(code);
   const read = load(code).then(({room, draft}) => {
@@ -89,7 +108,9 @@ async function change(code, act, quick = false) {
     if (!moved && result.skip) { remember(code, room, draft); return {room, draft, ...result}; }
     room.version = before + 1;
     const left = Math.ceil((room.activeAt - now) / 1000) + IDLE;
+    const chat = new Set((room.chat ?? []).map(message => message.id));
     if (await swap(roomKey(code), before, room, Math.max(1, room.players.length ? left : 1))) {
+      savedChat(code, chat);
       remember(code, room, draft);
       if (room.open) await list(room, now);
       return {room, draft, ...result};
@@ -214,9 +235,10 @@ async function answer(code, key, {answer, turn}) {
 export default async function handler(req, res) {
   let heard = 0;
   const reply = (code, value) => {
-    // Only the chat messages this page hasn't had yet.
+    // Only the chat messages this page may not have had yet. One from another server can turn up late, so the
+    // last few are sent again, and the page skips those it knows.
     const room = value.room ?? value;
-    if (room.chat) room.chat = room.chat.filter(message => message.id > heard);
+    if (room.chat) room.chat = room.chat.filter(message => message.id > heard - CHAT_AGAIN * 1000);
     res.statusCode = code;
     res.setHeader('Content-Type', 'application/json');
     res.setHeader('Cache-Control', 'no-store');
@@ -232,6 +254,8 @@ export default async function handler(req, res) {
     heard = Number(body.heard) || 0;
     const typedName = body.name;
     if (body.name) body.name = maskName(cleanName(body.name));
+    // Pages from before chat came with polls.
+    if (body.action === 'say') Object.assign(body, {action: 'state', says: [{text: body.text}]});
     const {action} = body, code = String(body.code ?? '').toUpperCase();
     // Past the day's budget only games already going play on, and past its end not even those.
     spend('calls');
@@ -275,6 +299,16 @@ export default async function handler(req, res) {
 
     const gone = room => ({gone: true, by: outBy(room, key)});
     const mine = room => room?.players.find(player => player.key === key);
+    const says = action === 'state' && Array.isArray(body.says) ? body.says.slice(0, 4).filter(entry => typeof entry?.text === 'string') : [];
+    // A slur that was sent, not just typed, goes nowhere: its sender is out and their network banned for a day.
+    const slur = [...says.map(entry => entry.text), ...(action === 'answer' ? [body.answer] : [])].find(text => hasSlur(text));
+    if (slur !== undefined) {
+      let name;
+      const done = await change(code, (room, now) => { const me = mine(room); if (!me) return {skip: true}; name = me.name; kick(room, me.id, now, 'slur'); });
+      if (name === undefined) return reply(200, gone(done?.room));
+      await banNetwork(networkOf(req), {where: action === 'answer' ? 'answer' : 'chat', text: slur, name});
+      return reply(200, {gone: true, by: 'slur'});
+    }
     if (action === 'state') {
       let {room, draft} = await glance(code), me = mine(room);
       // Someone who joined on another server isn't in an older copy: look again before calling them gone.
@@ -282,9 +316,21 @@ export default async function handler(req, res) {
       if (paused && me && room.phase === 'lobby') return reply(200, {gone: true, by: 'limit'});
       const now = Date.now();
       if (me) hear(code, key, now);
+      const refused = [];
+      for (const {tag, text} of me ? says : []) {
+        const clean = maskWords(cleanDraft(text, 200).trim()), last = room.chat?.at(-1)?.id;
+        if (say(room, me.id, room.open ? maskContacts(clean) : clean, now, Number(tag) || undefined)) refused.push(tag ?? 0);
+        else if (room.chat.at(-1).id !== last) {
+          if (unsaved.size > 200) unsaved.clear();
+          unsaved.set(code, [...unsaved.get(code) ?? [], {message: room.chat.at(-1), told: new Set()}].slice(-CHAT_KEPT));
+          const kept = recent.get(code);
+          if (kept) addChat(code, kept.room);
+        }
+      }
       // Most polls only read. One saves when something is due, or to say this player is still here.
-      if (me && (now - me.seen > SEEN_EVERY || advance(structuredClone(room), now, today()))) {
-        const done = await change(code, (fresh, at, overdue) => ({skip: !overdue}), true);
+      const strays = me && stranded(code, room, now);
+      if (me && (strays || now - me.seen > SEEN_EVERY || advance(structuredClone(room), now, today()))) {
+        const done = await change(code, (fresh, at, overdue) => ({skip: !overdue && !strays}), true);
         room = done?.room; draft = done?.draft; me = mine(room);
       }
       // The holder's own polls carry what they have typed so far, for the others to see.
@@ -294,16 +340,8 @@ export default async function handler(req, res) {
         const kept = recent.get(code);
         if (kept) kept.draft = draft;
       }
-      return reply(200, me ? view(room, me.id, Date.now(), draft) : gone(room));
-    }
-    // A slur that was sent, not just typed, goes nowhere: its sender is out and their network banned for a day.
-    const sent = action === 'say' ? body.text : action === 'answer' ? body.answer : null;
-    if (hasSlur(sent)) {
-      let name;
-      const done = await change(code, (room, now) => { const me = mine(room); if (!me) return {skip: true}; name = me.name; kick(room, me.id, now, 'slur'); });
-      if (name === undefined) return reply(200, gone(done?.room));
-      await banNetwork(networkOf(req), {where: action === 'say' ? 'chat' : 'answer', text: sent, name});
-      return reply(200, {gone: true, by: 'slur'});
+      if (me) for (const entry of unsaved.get(code) ?? []) entry.told.add(key);
+      return reply(200, me ? {...view(room, me.id, Date.now(), draft), ...(refused.length && {refused})} : gone(room));
     }
     if (action === 'answer') {
       if (typeof body.answer !== 'string' || !body.answer.trim() || body.answer.length > 80 || !Number.isInteger(body.turn)) return reply(400, {error: 'Invalid answer'});
@@ -311,13 +349,7 @@ export default async function handler(req, res) {
       if (!me) return reply(200, gone(done?.room));
       return reply(200, {status: done.status, suggestion: done.suggestion, room: view(done.room, me.id, Date.now(), done.draft)});
     }
-    let refused;
     const acts = {
-      say: (room, me, now) => {
-        const text = maskWords(cleanDraft(body.text, 200).trim());
-        refused = say(room, me.id, room.open ? maskContacts(text) : text, now);
-        return refused ? {skip: true} : {};
-      },
       leave: (room, me, now) => leave(room, me.id, now),
       start: (room, me, now) => { if (room.phase === 'lobby' && room.host === me.id) start(room, now, today()); },
       // In a public room anyone can call the next game, since the host is a stranger who may be gone.
@@ -331,9 +363,9 @@ export default async function handler(req, res) {
       ban: (room, me, now) => { if (room.host === me.id && body.id !== me.id) kick(room, body.id, now, true); },
     };
     if (!Object.hasOwn(acts, action)) return reply(400, {error: 'Invalid request'});
-    const done = await change(code, (room, now) => { const me = mine(room); if (!me) return {skip: true}; me.seen = now; return acts[action](room, me, now); }, action === 'say');
+    const done = await change(code, (room, now) => { const me = mine(room); if (!me) return {skip: true}; me.seen = now; return acts[action](room, me, now); });
     const me = mine(done?.room);
-    return reply(200, me ? {...view(done.room, me.id, Date.now(), done.draft), ...(refused && {refused})} : gone(done?.room));
+    return reply(200, me ? view(done.room, me.id, Date.now(), done.draft) : gone(done?.room));
   } catch (error) {
     if (error instanceof Refusal) return reply(error.code, {error: error.message});
     console.error('Buffer Party failed:', error.message);

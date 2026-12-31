@@ -21,7 +21,7 @@ export const PUBLIC_WAIT = 20000;   // a public room starts this long after its 
 export const LOBBY_AWAY = 300000;   // no word for this long: dropped from the lobby (long enough to send a link)
 export const PUBLIC_AWAY = 40000;   // sooner in a public one, so strangers never wait on someone who left
 export const GAME_AWAY = 45000;     // no word for this long: out when their turn comes
-export const NAME_MAX = 200, CHAT_KEPT = 30, CHAT_MOST = 300; // messages kept, and allowed in one room
+export const NAME_MAX = 200, CHAT_KEPT = 30; // messages kept in one room
 export const HOLD = 9000;           // longest the timer stops for one AI check
 export const TOPICS = ['All events', ...Object.keys(eventCategories)];
 export const defaults = {hearts: 3, turn: 8, size: 8, topic: TOPICS[0]};
@@ -77,14 +77,15 @@ export function join(room, {key, browser, name, buddy}, now) {
   if (room.open && room.phase === 'lobby' && room.players.length >= 2) room.startAt = Math.max(room.startAt ?? now + PUBLIC_WAIT, now + 8000);
   return player;
 }
-// Adds a chat message, already filtered. Returns why not, if it wasn't added.
-export function say(room, id, text, now) {
+// Adds a chat message, already filtered. Returns why not, if it wasn't added. Its id is the time and a random
+// part, so two servers never give out the same one. `tag` is the page's own number for it: a repeat is ignored.
+export function say(room, id, text, now, tag) {
   const player = room.players.find(entry => entry.id === id), chat = room.chat ?? [];
   if (!player || !text) return 'empty';
-  if ((room.said ?? 0) >= CHAT_MOST) return 'full';
+  if (tag && chat.some(message => message.from === id && message.tag === tag)) return null;
   if (chat.filter(message => message.from === id && now - message.at < 8000).length >= 4) return 'slow';
-  room.said = (room.said ?? 0) + 1;
-  room.chat = [...chat, {id: room.said, from: id, name: player.name, text, at: now}].slice(-CHAT_KEPT);
+  const number = Math.max(Math.floor(now) * 1000 + Math.floor(Math.random() * 1000), (chat.at(-1)?.id ?? 0) + 1);
+  room.chat = [...chat, {id: number, from: id, name: player.name, text, at: now, ...(tag && {tag})}].slice(-CHAT_KEPT);
   room.activeAt = now;
   return null;
 }

@@ -60,15 +60,6 @@ export function mountParty({app, draw, read, save, sound, escapeText, tierNames,
   const chat = partyChat({
     heard: () => sound('chat'),
     toAnswer: () => $('.answer')?.focus({preventScroll: true}),
-    async send(text) {
-      if (!code) return 'You’re not in a room.';
-      try {
-        const next = await post({action: 'say', text});
-        take(next);
-        clearTimeout(timer); wait();
-        return {slow: 'Too fast! Wait a few seconds.', full: 'This room’s chat is full.'}[next.refused] ?? null;
-      } catch (error) { return error.message; }
-    },
   });
   // Names can be any length, so lines of text show a shortened one.
   const brief = name => { const letters = [...name]; return letters.length > 22 ? letters.slice(0, 21).join('') + '…' : name; };
@@ -89,7 +80,7 @@ export function mountParty({app, draw, read, save, sound, escapeText, tierNames,
   function wait() {
     clearTimeout(timer);
     if (!code) return;
-    const pace = solo ? 200 : document.hidden ? 6000 : failures ? Math.min(8000, 1000 * 2 ** failures) : chat.lively() ? 500 : room?.phase === 'play' ? 800 : 1500;
+    const pace = solo ? 200 : document.hidden ? 6000 : failures ? Math.min(8000, 1000 * 2 ** failures) : room?.phase === 'play' ? 800 : 1500;
     // Asks again right as a pause ends, so nobody misses the start of a new prompt's descent.
     if (!solo && room?.pop && room.phase === 'play' && !failures && !document.hidden) return void (timer = setTimeout(poll, Math.min(pace, Math.max(100, room.pop.left + 40))));
     timer = setTimeout(poll, pace);
@@ -103,8 +94,11 @@ export function mountParty({app, draw, read, save, sound, escapeText, tierNames,
       const input = $('.answer'), text = room?.holder === room?.you && room?.age >= 0 ? input?.value : undefined;
       const fresh = text !== undefined && (sent.turn !== room.turn ? text !== '' : sent.text !== text);
       if (fresh) sent = {turn: room.turn, text};
-      const next = await post({action: 'state', ...(fresh && {draft: text, turn: room.turn})});
+      // So do chat messages, which then cost no request or storage of their own.
+      const says = chat.outgoing();
+      const next = await post({action: 'state', ...(fresh && {draft: text, turn: room.turn}), ...(says.length && {says})});
       failures = 0;
+      if (asked === code) chat.sent(says, next.refused);
       if (asked === code) take(next);
     } catch { sent = {}; failures++; if (failures === 3) say('Lost the signal. Trying again…'); }
     asking = false;
