@@ -7,6 +7,10 @@ export const letterRules = !dailyOnly || Boolean(globalThis.process?.env?.LETTER
 // Buffer Party, the multiplayer mode at /buffer-party (party.js, party-room.js, api/party.js). It has its own
 // switch and needs the game server, so the static Pages build never offers it.
 export const partyOpen = true;
+// Buffer Party's own server on Cloudflare (party-server/). While partyLive is false everyone still plays on
+// Vercel (api/party.js), and only /buffer-party?cloudflare uses the new one, for testing it with friends.
+export const partyHost = 'https://party.sciokrillion.com';
+export const partyLive = false;
 export const modeAllowed = mode => !dailyOnly || mode === 'Daily';
 
 // AI judging for answers that aren't in a prompt's list (api/judge.js on Vercel). Leave empty to turn it

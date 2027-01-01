@@ -324,7 +324,7 @@ test('slurs are told apart from science, names and ordinary swearing', async () 
 });
 
 test('a slur takes its sender out and bans their network for a day, until it is lifted', async () => {
-  const {bans, liftBan, networkOf} = await import('../party-slurs.js');
+  const {bans, liftBan, networkOf} = await import('../party-bans.js');
   const from = async (ip, n, body) => {
     let reply, code;
     const res = {setHeader() {}, end(text) { reply = JSON.parse(text); }, set statusCode(value) { code = value; }};

@@ -1,9 +1,9 @@
-import { bans, liftBan } from '../party-slurs.js';
+import { bans, liftBan } from '../party-bans.js';
 import {matchAnswer} from '../matching.js';
 import { partyUsage } from '../party-budget.js';
 import { normalize, questionFor } from '../answer-bank.js';
 import { packs } from '../prompts.js';
-import { modeAllowed } from '../features.js';
+import { modeAllowed, partyHost } from '../features.js';
 import { account, data, durable, equal, hash, passwordHash, salt, shareSecret, sign, today, verify } from '../dive-storage.js';
 import { aiUsage, judgeAnswer, judgmentKey, ruling } from '../judge.js';
 import { isClosedList } from '../catalog-data/closed-lists.js';
@@ -228,8 +228,12 @@ export default async function handler(req, res) {
     }
     if (body.action === 'dev-bans') {
       if (!devAllowed(req)) return reply(401, { error: 'Password required.' });
+      // Buffer Party's Cloudflare server keeps its own bans and takes the same key (party-server/worker.js).
+      const key = /dive_dev=([a-f0-9]{64})/.exec(req.headers.cookie)[1];
+      const there = await fetch(partyHost + '/bans', { method: 'POST', headers: { Authorization: 'Bearer ' + key }, body: JSON.stringify({ lift: body.lift }), signal: AbortSignal.timeout(4000) })
+        .then(response => response.ok ? response.json() : null).catch(() => null);
       if (typeof body.lift === 'string') await liftBan(body.lift);
-      return reply(200, { bans: await bans(), used: await partyUsage() });
+      return reply(200, { bans: [...there?.bans ?? [], ...await bans()].sort((a, b) => b.at - a.at), used: await partyUsage(), cloudflare: Boolean(there) });
     }
     if (body.action === 'dev-logout') {
       res.setHeader('Set-Cookie', 'dive_dev=; Max-Age=0; Path=/api; HttpOnly; SameSite=Strict' + secure);

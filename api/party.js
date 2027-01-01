@@ -14,7 +14,8 @@ import {partyOpen} from '../features.js';
 import * as storage from '../dive-storage.js';
 import {pausedNow, settle, spend} from '../party-budget.js';
 import {judgeAnswer, judgeConfigured, judgmentKey, ruling} from '../judge.js';
-import {banLeft, banNetwork, hasSlur, networkOf} from '../party-slurs.js';
+import {banLeft, banNetwork, networkOf} from '../party-bans.js';
+import {hasSlur} from '../party-slurs.js';
 import {maskContacts, maskName, maskWords} from '../party-words.js';
 import {accept, advance, bankFor, canAnswer, cleanDraft, cleanName, cleanSettings, isBanned, isUsed, join, kick, leave, newRoom, outBy, pause, release, say, start, toLobby, view, CHAT_KEPT, HOLD} from '../party-room.js';
 

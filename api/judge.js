@@ -2,6 +2,9 @@
 // prompt's list. It accepts only prompts from the Dailies around today, enforces letter rules
 // locally, caches every verdict (each answer is judged once per prompt, and every player gets the
 // same ruling), limits calls per visitor and per day, and logs accepted answers for review.
+// Buffer Party's rooms on Cloudflare (party-server/room.js) ask here too, with `party`, about Buffer Party's
+// prompts; those share one daily limit instead (PARTY_JUDGE_LIMIT, default 120). With `known`, only a verdict
+// already given counts.
 // Environment: GEMINI_API_KEY (see judge.js), ALLOWED_ORIGINS (comma-separated; defaults to the
 // GitHub Pages origin), JUDGE_DAILY_LIMIT (default 900 new judgments a day), JUDGE_VISITOR_LIMIT
 // (default 60 a day), REVIEW_TOKEN (lets scripts/accepted-answers.mjs read the accepted log).
@@ -13,10 +16,12 @@ import {questionFor} from '../answer-bank.js';
 import {data, durable, hash, today} from '../dive-storage.js';
 import {geminiModels, judgeAnswer, judgeConfigured, judgmentKey, ruling} from '../judge.js';
 import {isClosedList} from '../catalog-data/closed-lists.js';
+import {bankFor, promptPool} from '../party-room.js';
 
 const origins = (process.env.ALLOWED_ORIGINS || 'https://lightningale23.github.io').split(',').map(origin => origin.trim());
 const dailyLimit = Number(process.env.JUDGE_DAILY_LIMIT || 900);
 const visitorLimit = Number(process.env.JUDGE_VISITOR_LIMIT || 60);
+const partyLimit = Number(process.env.PARTY_JUDGE_LIMIT || 120);
 
 function dailyQuestion(prompt) {
   for (const day of [today(), today() - 1, today() + 1]) for (let round = 0; round < 7; round++) {
@@ -24,6 +29,10 @@ function dailyQuestion(prompt) {
     if (question.prompt === prompt) return question;
   }
   return null;
+}
+function partyQuestion(prompt) {
+  const found = promptPool(today()).find(([, name]) => name === prompt);
+  return found ? {prompt, bank: bankFor({event: found[0], prompt})} : null;
 }
 // Counts toward a limit; returns false once the limit is passed.
 async function underLimit(key, limit) {
@@ -75,8 +84,8 @@ export default async function handler(req, res) {
     if (typeof body === 'string') body = JSON.parse(body);
     const {prompt, answer} = body ?? {};
     if (typeof prompt !== 'string' || typeof answer !== 'string' || !answer.trim() || answer.length > 80) return reply(400, {error: 'Invalid request'});
-    const question = dailyQuestion(prompt);
-    if (!question) return reply(400, {error: 'Not a current Daily prompt'});
+    const party = body.party === true, question = party ? partyQuestion(prompt) : dailyQuestion(prompt);
+    if (!question) return reply(400, {error: 'Not a current prompt'});
     const {match} = matchAnswer(question.bank, answer, prompt);
     if (match) return reply(200, {status: 'valid', points: match.points, canonical: match.canonical});
     if (!fitsLetterRule(prompt, answer) || isClosedList(prompt)) return reply(200, {status: 'invalid'});
@@ -85,8 +94,10 @@ export default async function handler(req, res) {
     const key = judgmentKey(hash, prompt, answer);
     let verdict = await data('GET', key), fresh = false;
     if (verdict == null) {
+      if (body.known === true) return reply(200, {status: 'unverified'});
       const visitor = hash(String(req.headers['x-forwarded-for'] || '').split(',')[0] || 'unknown');
-      if (!await underLimit('judge-day:' + today(), dailyLimit) || !await underLimit('judge-visitor:' + today() + ':' + visitor, visitorLimit))
+      if (party ? !await underLimit('party-judge:' + today(), partyLimit)
+        : !await underLimit('judge-day:' + today(), dailyLimit) || !await underLimit('judge-visitor:' + today() + ':' + visitor, visitorLimit))
         return reply(200, {status: 'unverified'});
       const judged = await judgeAnswer(prompt, answer);
       await data('SET', key, judged, 'NX');

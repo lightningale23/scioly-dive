@@ -5,7 +5,7 @@ const SHOWN_FOR = 7000;
 // The server's limit on one player's messages (say in party-room.js), checked here first so the answer is instant.
 const LIMIT = 4, LIMIT_FOR = 8000;
 
-export function partyChat({toAnswer, heard}) {
+export function partyChat({toAnswer, heard, spoke}) {
   const element = document.createElement('section');
   element.className = 'partyChat';
   element.setAttribute('aria-label', 'Room chat');
@@ -81,6 +81,7 @@ export function partyChat({toAnswer, heard}) {
     waiting.push(message);
     input.value = ''; note.textContent = '';
     draw(); log.scrollTop = log.scrollHeight;
+    spoke();
     // In a game, back to the answer box: the message has shown.
     if (inGame) close();
   };

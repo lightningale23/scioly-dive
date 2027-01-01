@@ -1,5 +1,7 @@
 dist/
 pages-dist/
+party-dist/
+.wrangler/
 .npm-cache/
 node_modules/
 .env

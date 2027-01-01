@@ -268,6 +268,16 @@ export function advance(room, now, day, random = Math.random) {
   }
   return changed;
 }
+// When advance() next has something to do if nobody acts: what the Cloudflare server sets its clock by.
+export function nextDue(room) {
+  if (room.phase === 'lobby') return Math.min(room.startAt ?? Infinity, ...room.players.map(player => player.seen + (room.open ? PUBLIC_AWAY : LOBBY_AWAY) + 1));
+  if (room.phase !== 'play') return Infinity;
+  if (room.fresh) return 0;
+  if (room.pop) return room.pop.until;
+  if (room.hold) return room.hold.until;
+  const holder = room.players.find(player => player.id === room.holder);
+  return Math.min(room.popAt, holder ? Math.max(room.litAt, holder.seen + GAME_AWAY + 1) : Infinity);
+}
 // Whether this player may answer now, on the turn they think it is.
 export const canAnswer = (room, id, turn, now) => room.phase === 'play' && !room.pop && room.holder === id && room.turn === turn && now >= room.litAt;
 // Stops the timer while the AI checks an answer. release() starts it again.

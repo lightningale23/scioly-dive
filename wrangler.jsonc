@@ -1,0 +1,25 @@
+// Buffer Party's server on Cloudflare (party-server/). Cloudflare deploys it from main by itself once the repository
+// is connected; the name has to match the Worker's name there.
+{
+  "name": "sciokrillion-party",
+  "main": "party-dist/worker.js",
+  "no_bundle": true,
+  "build": {"command": "node party-server/build.mjs"},
+  "compatibility_date": "2026-11-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "routes": [{"pattern": "party.sciokrillion.com", "custom_domain": true}],
+  "workers_dev": false,
+  "preview_urls": false,
+  "durable_objects": {"bindings": [
+    {"name": "ROOMS", "class_name": "PartyRoom"},
+    {"name": "LOBBY", "class_name": "PartyLobby"}
+  ]},
+  // SQLite-backed classes are the kind the free plan offers.
+  "migrations": [{"tag": "v1", "new_sqlite_classes": ["PartyRoom", "PartyLobby"]}],
+  "vars": {
+    "JUDGE_URL": "https://sciokrillion.com/api/judge",
+    // The same as in api/dive.js; change both if the /dev password changes.
+    "DEV_KEY_HASH": "f6dcb85152269240b11aef8e6c2c80692958492fd334a3a40b7db913e45aefec"
+  },
+  "observability": {"enabled": true}
+}

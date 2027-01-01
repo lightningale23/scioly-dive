@@ -1,6 +1,7 @@
 // The Buffer Party page (/buffer-party): the landing page, a room's lobby, the game and its result.
-// The rules live on the server (party-room.js, api/party.js); this file draws the room it sends about once
-// a second and posts what the player does. The flask's timer is never sent, so nothing here knows when it
+// The rules live on the server (party-room.js); this file draws the room it sends and posts what the player
+// does. On Cloudflare (party-server/, through party-line.js) the server sends every change by itself; on Vercel
+// (api/party.js) the page asks about once a second. The flask's timer is never sent, so nothing here knows when it
 // will pop: the acid in the flask (party-flask.js) only shows how long this turn has lasted, and turns critical when a
 // pop becomes possible.
 import {buddies, METER, strainAt} from './party-buddies.js';
@@ -8,6 +9,8 @@ import {bubbles, burst, floatText, flash, fxOn, rain, shake} from './fx.js';
 import {acidity, BREAKING, drawFlask, FLASK_H, FLASK_W, indicator, MENDING, REFILLING} from './party-flask.js';
 import {partyChat} from './party-chat.js';
 import {eventCategories} from './daily-balance.js';
+import {partyLine} from './party-line.js';
+import {partyHost, partyLive} from './features.js';
 
 // Names for the CSS and the ticking only; the page never spells them out.
 // How long the flask stays with whoever answered while the base goes in.
@@ -50,15 +53,24 @@ const rules = ['Everyone gets the same prompt. When you hold the flask, type an 
 export function mountParty({app, draw, read, save, sound, escapeText, tierNames, tierColors, eventEmoji, chip, link, solo}) {
   // `solo` (party-solo.js, from the /dev page) stands in for the server: no seat to keep and no link to share.
   const closing = new AbortController(), until = {signal: closing.signal};
+  // ?cloudflare tries the new server before it is switched on. On a developer's computer that is `wrangler dev`.
+  const trying = !partyLive && new URLSearchParams(location.search).has('cloudflare'), here = location.pathname + (trying ? '?cloudflare' : '');
+  const line = solo || !partyLive && !trying ? null : partyLine({
+    host: location.hostname === 'localhost' ? 'http://localhost:8787' : partyHost,
+    greeting: () => ({key, heard: chat.last()}),
+    push: next => { failures = 0; if (!next.draft || next.v) take(next); else if (room) room.draft = next.draft; },
+    dropped: () => { sent = {}; if (!code) return; failures++; if (failures === 3) say('Lost the signal. Trying again…'); wait(); },
+  });
   const me = {name: '', buddy: Math.floor(Math.random() * buddies.length), ...read('party', {})};
   if (!buddies[me.buddy]) me.buddy = 0;
   // Lets a host's ban cover this browser's other tabs.
   if (!me.browser) { me.browser = crypto.randomUUID(); save('party', me); }
   // The seat is kept per tab, so a reload returns to the same room.
   const seat = solo ? null : (() => { try { return JSON.parse(sessionStorage.getItem('scioly-party-seat')); } catch { return null; } })();
-  let code = null, key = seat?.key ?? crypto.randomUUID(), room = null, seen = {}, timer = null, asking = false, busy = false, failures = 0, litAt = 0, brokeAt = -BREAKING, mended = null, strain = 0, stocked = false, stockedAt = -REFILLING, ending = null, screen = '', sent = {}, typing = {};
+  let code = null, key = seat?.key ?? crypto.randomUUID(), room = null, seen = {}, timer = null, asking = false, busy = false, failures = 0, litAt = 0, brokeAt = -BREAKING, mended = null, strain = 0, startsAt = null, stocked = false, stockedAt = -REFILLING, ending = null, screen = '', sent = {}, typing = {};
   const chat = partyChat({
     heard: () => sound('chat'),
+    spoke: () => soon(),
     toAnswer: () => $('.answer')?.focus({preventScroll: true}),
   });
   // Names can be any length, so lines of text show a shortened one.
@@ -71,6 +83,7 @@ export function mountParty({app, draw, read, save, sound, escapeText, tierNames,
 
   async function post(body) {
     if (solo) return solo.post(body);
+    if (line) return line.post({code, ...body});
     const response = await fetch('/api/party', {method: 'POST', headers: {'Content-Type': 'application/json'},
       body: JSON.stringify({key, code, heard: chat.last(), ...body}), signal: AbortSignal.timeout(18000)});
     const result = await response.json().catch(() => ({}));
@@ -80,12 +93,18 @@ export function mountParty({app, draw, read, save, sound, escapeText, tierNames,
   function wait() {
     clearTimeout(timer);
     if (!code) return;
+    // The Cloudflare server sends changes by itself: all that is left is to connect, and again if that is lost.
+    if (line) { if (!line.on) timer = setTimeout(poll, failures ? Math.min(8000, 500 * 2 ** failures) : 0); return; }
     const pace = solo ? 200 : document.hidden ? 6000 : failures ? Math.min(8000, 1000 * 2 ** failures) : room?.phase === 'play' ? 800 : 1500;
     // Asks again right as a pause ends, so nobody misses the start of a new prompt's descent.
     if (!solo && room?.pop && room.phase === 'play' && !failures && !document.hidden) return void (timer = setTimeout(poll, Math.min(pace, Math.max(100, room.pop.left + 40))));
     timer = setTimeout(poll, pace);
   }
+  // With a live connection, what is being typed and chat messages go out as they come, a few times a second at most.
+  let going = null, again = false;
+  function soon() { if (line && code) going ??= setTimeout(() => { going = null; poll(); }, 200); }
   async function poll() {
+    if (asking) again = true;
     if (asking || !code) return;
     asking = true;
     const asked = code;
@@ -100,19 +119,21 @@ export function mountParty({app, draw, read, save, sound, escapeText, tierNames,
       failures = 0;
       if (asked === code) chat.sent(says, next.refused);
       if (asked === code) take(next);
-    } catch { sent = {}; failures++; if (failures === 3) say('Lost the signal. Trying again…'); }
+    } catch { sent = {}; if (!line) { failures++; if (failures === 3) say('Lost the signal. Trying again…'); } }
     asking = false;
+    if (again) { again = false; soon(); }
     wait();
   }
-  document.addEventListener('visibilitychange', () => { if (!document.hidden && code) { clearTimeout(timer); poll(); } }, until);
+  document.addEventListener('visibilitychange', () => { if (document.hidden || !code) return; if (line?.on) return line.check(); clearTimeout(timer); poll(); }, until);
   addEventListener('hashchange', () => { if (linked() && linked() !== code) location.reload(); }, until);
 
   // A room from the server. Replies can arrive out of order, so an older version is ignored.
   function take(next) {
     if (next.gone) return code ? lost(next.by) : undefined;
-    if (room && room.code === next.code && next.v < room.v) return;
+    if (!next.code || room && room.code === next.code && next.v < room.v) return;
     room = next; code = next.code;
     litAt = performance.now() - (next.age ?? 0);
+    startsAt = next.startsIn == null ? null : performance.now() + next.startsIn;
     if (!solo && linked() !== code) history.replaceState(null, '', '#' + code);
     keep(); show();
     chat.take(next.chat, next.you, next.players?.find(entry => entry.id === next.you)?.name);
@@ -120,9 +141,9 @@ export function mountParty({app, draw, read, save, sound, escapeText, tierNames,
   // Dropped from the room: a phone that slept through the lobby takes its seat again; otherwise it's over.
   async function lost(by) {
     const old = code;
-    code = null; room = null; keep();
+    code = null; room = null; keep(); line?.close();
     if (by) {
-      history.replaceState(null, '', location.pathname);
+      history.replaceState(null, '', here);
       return landing(by === 'limit' ? 'Buffer Party has used up today’s playing time, so this room closed. It opens again at midnight Pacific time. The Daily still works.' : by === 'slur' ? 'You used a slur, so your network is banned from Buffer Party for 24 hours.' : by === 'ban' ? `The host banned you from room ${old}.` : `The host kicked you out of room ${old}. You can join again with its code.`);
     }
     try { await enter({action: 'join', code: old}); } catch (error) { landing(error.message); }
@@ -141,8 +162,9 @@ export function mountParty({app, draw, read, save, sound, escapeText, tierNames,
     if (solo) return solo.quit();
     const old = code;
     clearTimeout(timer); code = null; room = null; keep();
-    history.replaceState(null, '', location.pathname);
+    history.replaceState(null, '', here);
     landing();
+    if (line) return line.leave();
     post({action: 'leave', code: old}).catch(() => {});
   }
   const say = text => { const note = $('.partyNote'); if (note) note.textContent = text; };
@@ -254,6 +276,7 @@ export function mountParty({app, draw, read, save, sound, escapeText, tierNames,
       chat.take([], room.you);
       if (playing) {
         $('.answerDock').onsubmit = event => { event.preventDefault(); submit(); };
+        $('.answer').oninput = soon;
         $('.answer').focus({preventScroll: true});
       }
     }
@@ -272,7 +295,7 @@ export function mountParty({app, draw, read, save, sound, escapeText, tierNames,
     if (waiting) sink(); else if (seen.sinking === room.round) settle();
     chat.turn(holding && !waiting);
     let begins = false;
-    if (holding && !waiting && seen.turn !== room.turn) { seen.turn = room.turn; feedback(''); begins = true; }
+    if (holding && !waiting && seen.turn !== room.turn) { seen.turn = room.turn; feedback(''); begins = true; soon(); }
     speak();
     const pop = popKey();
     if (pop && seen.pop !== pop) popped();
@@ -546,6 +569,8 @@ export function mountParty({app, draw, read, save, sound, escapeText, tierNames,
     }
   }
   const beat = setInterval(() => {
+    // Nothing arrives while a public room waits to start, so the page counts down by itself.
+    if (line && screen === 'lobby' && room && startsAt != null) { room.startsIn = Math.max(0, startsAt - performance.now()); lobby(); }
     if (screen !== 'game' || !room) return;
     if (ending) finale();
     else { begin(); tick(); trail(); }
@@ -654,7 +679,7 @@ export function mountParty({app, draw, read, save, sound, escapeText, tierNames,
     else over();
   }
 
-  const invite = () => link + '#' + code;
+  const invite = () => link + (trying ? '?cloudflare' : '') + '#' + code;
   async function copy() { try { await navigator.clipboard.writeText(invite()); say('Link copied.'); } catch { say(invite()); } }
   app.addEventListener('click', event => {
     const control = event.target.closest('button');
@@ -690,7 +715,7 @@ export function mountParty({app, draw, read, save, sound, escapeText, tierNames,
   }, until);
 
   // Takes the page away again, for the /dev page's other tools.
-  const close = () => { closing.abort(); clearTimeout(timer); clearInterval(beat); clearInterval(painting); chat.stop(); box.close(); code = null; room = null; screen = ''; };
+  const close = () => { closing.abort(); line?.close(); clearTimeout(timer); clearInterval(beat); clearInterval(painting); chat.stop(); box.close(); code = null; room = null; screen = ''; };
   if (solo) { me.name ||= 'You'; enter({action: 'create'}); return close; }
   landing();
   // Back to the room this tab was in, unless its link names another one.
